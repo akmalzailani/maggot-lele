@@ -104,6 +104,41 @@
         </article>
       </section>
 
+      <section class="tabs" data-tab-panel="laporan" hidden>
+        <h2 class="page-title no-print">Laporan</h2>
+        <p class="page-subtitle no-print">Lihat dan cetak rekap berdasarkan periode dan unit.</p>
+        <article class="card">
+          <h2 class="no-print">Laporan</h2>
+          <form id="report-form" class="no-print">
+            <div class="form-grid">
+              <div class="field"><label for="report-period">Periode</label><select id="report-period" name="periode"><option value="harian">Harian</option><option value="mingguan">Mingguan (Senin–Minggu)</option><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option><option value="rentang">Rentang tanggal</option></select></div>
+              <div class="field"><label for="report-unit">Unit</label><select id="report-unit" name="unit"><option value="">Semua unit</option><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option><option value="KAS">Kas</option></select></div>
+              <div class="field" data-report-date><label for="report-date">Tanggal</label><input id="report-date" name="tanggal" type="date"></div>
+              <div class="field" data-report-month hidden><label for="report-month">Bulan</label><input id="report-month" name="bulan" type="month"></div>
+              <div class="field" data-report-year hidden><label for="report-year">Tahun</label><input id="report-year" name="tahun" type="number" min="2000" max="2100"></div>
+              <div class="field" data-report-from hidden><label for="report-from">Dari tanggal</label><input id="report-from" name="dari" type="date"></div>
+              <div class="field" data-report-to hidden><label for="report-to">Sampai tanggal</label><input id="report-to" name="sampai" type="date"></div>
+            </div>
+            <div class="actions"><button class="btn" type="submit">Tampilkan Laporan</button><button class="btn btn-outline" type="button" id="print-report">Cetak / PDF</button></div>
+          </form>
+          <div class="grid no-print" id="report-summary" style="margin-top:14px"><div class="empty">Pilih filter untuk memuat laporan.</div></div>
+          <div id="laporanPrintArea">
+            <header class="report-kop">
+              <h1>Laporan Usaha Budidaya Maggot BSF &amp; Lele</h1>
+              <p>Periode: <span id="report-period-label">—</span></p>
+              <p>Unit: <span id="report-unit-label">—</span></p>
+              <p>Waktu cetak: <span id="report-print-time">—</span> WIB</p>
+            </header>
+            <h2>Ringkasan Keuangan</h2>
+            <div class="table-scroll"><table class="report-table"><thead><tr><th>Komponen</th><th class="num">Nominal (Rp)</th></tr></thead><tbody id="report-finance-rows"></tbody></table></div>
+            <h2>Ringkasan Produksi &amp; Stok Akhir</h2>
+            <div class="table-scroll"><table class="report-table"><thead><tr><th>Komponen</th><th class="num">Jumlah</th></tr></thead><tbody id="report-production-rows"></tbody></table></div>
+            <h2>Rincian Transaksi</h2>
+            <div class="table-scroll" id="report-table"><div class="empty">Data laporan akan muncul di sini.</div></div>
+          </div>
+        </article>
+      </section>
+
     </div>
   </main>
   <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi utama" hidden>
@@ -111,6 +146,7 @@
       <button class="nav-btn active" type="button" data-tab="stok"><span class="nav-icon" aria-hidden="true">📦</span>Stok</button>
       <button class="nav-btn" type="button" data-tab="maggot"><span class="nav-icon" aria-hidden="true">🌱</span>Maggot</button>
       <button class="nav-btn" type="button" data-tab="lele"><span class="nav-icon" aria-hidden="true">🐟</span>Lele</button>
+      <button class="nav-btn" type="button" data-tab="laporan"><span class="nav-icon" aria-hidden="true">📊</span>Laporan</button>
     </div>
   </nav>
   <script src="./config.js"></script>

@@ -781,6 +781,7 @@
       buttons.forEach(item => item.classList.toggle('active', item === button));
       if (tab === 'kas') loadCash();
       if (tab === 'kolam-stok') loadDashboard();
+      if (tab === 'laporan') loadReport();
       if (tab === 'pengaturan') {
         loadSettings();
         loadUsers();
@@ -940,13 +941,15 @@
       const quantity = isKas
         ? formatCurrency(item.nominal)
         : (isMaggot ? `${formatNumber(item.jumlah, item.satuan)}` : `${formatNumber(item.jumlah_kg, 'kg')} · ${formatNumber(item.jumlah_ekor, 'ekor')}`);
-      const details = isKas ? item.keterangan : (isMaggot ? item.keterangan : item.sebab_atau_pembeli || item.keterangan);
+      const details = isKas
+        ? item.keterangan
+        : [isMaggot ? item.sumber_atau_pembeli : item.sebab_atau_pembeli, item.keterangan].filter(Boolean).join(' · ');
       const edit = status === 'AKTIF'
         ? (isKas
           ? `<button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button>`
           : `<button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button>`)
         : '';
-      return `<article class="account-row"><div class="account-info"><strong>${esc(type)}</strong><small>${esc(item.tanggal)} · ${esc(item.trx_id)}${item.kolam_id ? ` · Kolam ${esc(item.kolam_id)}` : ''}</small><p>${esc(details || '')}</p><span class="badge ${status === 'AKTIF' ? 'badge-active' : 'badge-cancelled'}">${esc(status)}</span></div><div class="account-actions"><span class="row-value">${esc(quantity)}</span>${edit}</div></article>`;
+      return `<article class="account-row"><div class="account-info"><strong>${esc(type)}</strong><small>${esc(item.tanggal)}${item.kolam_id ? ` · Kolam ${esc(item.kolam_id)}` : ''}</small><p>${esc(details || '')}</p><span class="badge ${status === 'AKTIF' ? 'badge-active' : 'badge-cancelled'}">${esc(status)}</span></div><div class="account-actions"><span class="row-value">${esc(quantity)}</span>${edit}</div></article>`;
     }).join('');
   }
 
@@ -1554,6 +1557,7 @@
 
     const transactions = arrayFrom(data, ['transaksi']);
     const detail = document.getElementById('report-table');
+    const canManage = Boolean(currentUser && currentUser.role === 'admin');
     const rows = transactions.map(item => {
       const active = String(item.status).toUpperCase() === 'AKTIF';
       const isMaggot = item.tabel === 'MAGGOT';
@@ -1562,19 +1566,23 @@
       const amount = isKas
         ? formatCurrency(item.nominal)
         : (isMaggot ? formatNumber(item.jumlah, item.satuan) : `${formatNumber(item.jumlah_kg, 'kg')} · ${formatNumber(item.jumlah_ekor, 'ekor')}`);
-      const action = active
+      const action = !canManage
+        ? ''
+        : active
         ? (isKas
           ? `<td class="no-print"><button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button> <button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button></td>`
           : `<td class="no-print"><button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button> <button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button></td>`)
         : '<td class="no-print">—</td>';
       const detailText = item.keterangan || item.sumber_atau_pembeli || item.sebab_atau_pembeli || '';
-      return `<tr><td>${esc(item.tanggal)}</td><td>${esc(label)}</td><td>${esc(amount)}</td><td>${esc(detailText)}</td><td>${esc(item.status)}</td>${action}</tr>`;
+      return `<tr><td>${esc(item.tanggal)}</td><td>${esc(label)}</td><td class="num">${esc(amount)}</td><td>${esc(detailText)}</td><td>${esc(item.status)}</td>${action}</tr>`;
     }).join('');
+    const header = `<thead><tr><th>Tanggal</th><th>Jenis</th><th class="num">Jumlah</th><th>Keterangan</th><th>Status</th>${canManage ? '<th class="no-print">Aksi</th>' : ''}</tr></thead>`;
     if (!rows.length) {
-      detail.innerHTML = '<div class="empty">Tidak ada transaksi pada periode ini.</div>';
+      const columns = canManage ? 6 : 5;
+      detail.innerHTML = `<table class="report-table">${header}<tbody><tr><td colspan="${columns}">Tidak ada transaksi pada periode ini.</td></tr></tbody></table>`;
       return;
     }
-    detail.innerHTML = `<table class="report-table"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Jumlah</th><th>Keterangan</th><th>Status</th><th class="no-print">Aksi</th></tr></thead><tbody>${rows}</tbody></table>`;
+    detail.innerHTML = `<table class="report-table">${header}<tbody>${rows}</tbody></table>`;
   }
 
   function renderChart(items) {
