@@ -54,9 +54,9 @@
         <article class="card"><h2>Riwayat kas</h2><div class="list" id="cash-history"><div class="empty">Memuat transaksi…</div></div></article>
       </section>
 
-      <section class="tabs" data-tab-panel="admin" hidden>
-        <h2 class="page-title">Administrasi usaha</h2>
-        <p class="page-subtitle">Laporan, penjualan, kolam, pengaturan, akun, dan koreksi data.</p>
+      <section class="tabs" data-tab-panel="laporan" hidden>
+        <h2 class="page-title">Laporan</h2>
+        <p class="page-subtitle">Rekap usaha berdasarkan periode dan unit.</p>
 
         <article class="card">
           <h2>Laporan & ekspor</h2>
@@ -76,7 +76,11 @@
           <h3>Grafik aktivitas</h3><div class="chart" id="report-chart"><div class="empty">Belum ada data grafik.</div></div>
           <h3>Detail laporan</h3><div class="table-wrap" id="report-table"><div class="empty">Data laporan akan muncul di sini.</div></div>
         </article>
+      </section>
 
+      <section class="tabs" data-tab-panel="penjualan" hidden>
+        <h2 class="page-title">Penjualan</h2>
+        <p class="page-subtitle">Catat penjualan maggot dan lele.</p>
         <article class="card">
           <h2>Catat penjualan maggot</h2>
           <form data-api-form data-action="record_maggot">
@@ -107,7 +111,11 @@
             <button class="btn" type="submit">Simpan penjualan lele</button>
           </form>
         </article>
+      </section>
 
+      <section class="tabs" data-tab-panel="kolam-stok" hidden>
+        <h2 class="page-title">Kolam & Stok</h2>
+        <p class="page-subtitle">Kelola kolam, koreksi stok, dan transaksi.</p>
         <article class="card">
           <h2>Kelola kolam</h2>
           <form data-api-form data-action="create_pond">
@@ -115,7 +123,11 @@
             <button class="btn" type="submit">Tambah kolam</button>
           </form>
         </article>
+      </section>
 
+      <section class="tabs" data-tab-panel="pengaturan" hidden>
+        <h2 class="page-title">Pengaturan</h2>
+        <p class="page-subtitle">Atur informasi publik dan akun pengguna.</p>
         <article class="card">
           <h2>Pengaturan & jadwal notifikasi</h2>
           <form id="settings-form" data-api-form data-action="update_settings">
@@ -134,7 +146,9 @@
           <h3 style="margin-top:18px">Akun yang terdaftar</h3>
           <div class="list" id="user-list"><div class="empty">Memuat daftar pengguna…</div></div>
         </article>
+      </section>
 
+      <section class="tabs" data-tab-panel="kolam-stok" hidden>
         <article class="card">
           <h2>Penyesuaian stok</h2>
           <p class="hint">Gunakan penyesuaian untuk koreksi stok yang sudah diverifikasi.</p>
@@ -178,7 +192,10 @@
   <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi admin" hidden>
     <div class="nav-inner">
       <button class="nav-btn active" type="button" data-tab="kas"><span class="nav-icon" aria-hidden="true">💰</span>Kas</button>
-      <button class="nav-btn" type="button" data-tab="admin"><span class="nav-icon" aria-hidden="true">⚙️</span>Kelola & Laporan</button>
+      <button class="nav-btn" type="button" data-tab="penjualan"><span class="nav-icon" aria-hidden="true">🧾</span>Penjualan</button>
+      <button class="nav-btn" type="button" data-tab="laporan"><span class="nav-icon" aria-hidden="true">📊</span>Laporan</button>
+      <button class="nav-btn" type="button" data-tab="kolam-stok"><span class="nav-icon" aria-hidden="true">🐟</span>Kolam & Stok</button>
+      <button class="nav-btn" type="button" data-tab="pengaturan"><span class="nav-icon" aria-hidden="true">⚙️</span>Pengaturan</button>
     </div>
   </nav>
   <script src="./config.js"></script>
