@@ -1,5 +1,5 @@
 window.APP_CONFIG = Object.freeze({
-  apiUrl: 'https://script.google.com/macros/s/AKfycbx6lcB6IgE1xcut_q8cqreLfBPZ9nbMWPm5dsn1d4uj4v8lHX7JIVj4UzoxyvoRwT7i/exec',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbwUllN9_X9DX5kZGHeKLhTmy4Ss24hVvKs5hkCwSpkXCscVfyEN16yuocm-gWkocMRP/exec',
   appName: 'Maggot & Lele Karang Taruna',
   lowStockThreshold: 5
 });
