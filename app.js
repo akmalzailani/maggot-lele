@@ -433,7 +433,8 @@
       });
       buttons.forEach(item => item.classList.toggle('active', item === button));
       if (tab === 'kas') loadCash();
-      if (tab === 'admin') {
+      if (tab === 'kolam-stok') loadDashboard();
+      if (tab === 'pengaturan') {
         loadSettings();
         loadUsers();
       }
