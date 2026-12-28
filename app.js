@@ -11,6 +11,9 @@
   let managedUsers = [];
   let managedKegiatan = [];
   let managedModules = [];
+  let managedTransactions = [];
+  let managedPonds = [];
+  let managedCash = [];
   let reminderTimes = [];
 
   function esc(value) {
@@ -44,9 +47,26 @@
     const button = form.querySelector('button[type="submit"]');
     const data = formValues(form);
     const editing = Boolean(data.modul_id);
+    const file = form.elements.modulFile.files[0];
+    const type = String(data.tipe || '').toUpperCase();
+    delete data.modulFile;
     data.url = safeHttpUrl(data.url);
-    if (!data.url) {
-      setMessage(document.getElementById('app-message'), 'URL harus diawali http:// atau https://.', 'error');
+    if (type === 'FILE' && file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setMessage(document.getElementById('app-message'), 'Ukuran file maksimal 5 MB.', 'error');
+        return;
+      }
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        data.file_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+        data.file_name = file.name;
+        data.file_mime = file.type || 'application/octet-stream';
+      } catch (error) {
+        setMessage(document.getElementById('app-message'), `File tidak dapat dibaca: ${error.message}`, 'error');
+        return;
+      }
+    } else if (!data.url) {
+      setMessage(document.getElementById('app-message'), 'Tautan materi harus diawali http:// atau https://, atau pilih file untuk diunggah.', 'error');
       return;
     }
     button.disabled = true;
@@ -60,6 +80,15 @@
     } finally {
       button.disabled = false;
     }
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener('load', () => resolve(String(reader.result || '')));
+      reader.addEventListener('error', () => reject(new Error('FileReader gagal membaca file.')));
+      reader.readAsDataURL(file);
+    });
   }
 
   async function loadUsers() {
@@ -434,6 +463,7 @@
     form.elements.deskripsi.value = item.deskripsi || '';
     form.querySelector('button[type="submit"]').textContent = 'Simpan perubahan';
     form.querySelector('[data-cancel-modul]').hidden = false;
+    updateModuleFields();
     form.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -444,6 +474,18 @@
     form.elements.modul_id.value = '';
     form.querySelector('button[type="submit"]').textContent = 'Tambah modul';
     form.querySelector('[data-cancel-modul]').hidden = true;
+    updateModuleFields();
+  }
+
+  function updateModuleFields() {
+    const form = document.getElementById('modul-form');
+    if (!form) return;
+    const isFile = form.elements.tipe.value === 'FILE';
+    form.querySelector('[data-modul-file-field]').hidden = !isFile;
+    form.elements.modulFile.disabled = !isFile;
+    form.querySelector('[data-modul-url-field]').querySelector('label').textContent =
+      isFile ? 'Link dokumen (opsional jika upload file)' : 'URL YouTube';
+    form.elements.url.required = !isFile;
   }
 
   async function loadPublicSummary() {
@@ -786,16 +828,20 @@
       setMessage(document.getElementById('app-message'), `Riwayat input tidak dapat dimuat: ${error.message}`, 'warning');
     }
     try {
-      const result = await apiPost('list_kolam', localStorage.getItem(TOKEN_KEY), { hanya_aktif: true });
+      const result = await apiPost('list_kolam', localStorage.getItem(TOKEN_KEY), {
+        hanya_aktif: !(currentUser && currentUser.role === 'admin')
+      });
       renderPonds(arrayFrom(payloadOf(result), ['kolam', 'ponds', 'items']));
     } catch (error) {
       const select = document.getElementById('pond-select');
       if (select) select.innerHTML = '<option value="">Daftar kolam tidak dapat dimuat</option>';
       setMessage(document.getElementById('app-message'), `Daftar kolam tidak dapat dimuat: ${error.message}`, 'warning');
     }
+    if (currentUser && currentUser.role === 'admin') await loadAdminTransactions();
   }
 
   function renderPonds(ponds) {
+    managedPonds = ponds;
     const active = ponds.filter(pond => {
       const status = String(pond.status || pond.status_kolam || 'AKTIF').toUpperCase();
       return status === 'AKTIF' || status === 'ACTIVE' || status === 'TRUE';
@@ -810,6 +856,100 @@
     document.querySelectorAll('#pond-select, [data-adjust-pond] select').forEach(select => {
       select.innerHTML = options;
     });
+    const list = document.getElementById('pond-list-admin');
+    if (list) {
+      list.innerHTML = ponds.length ? ponds.map(pond => {
+        const status = String(pond.status || '').toUpperCase();
+        return `<article class="account-row"><div class="account-info"><strong>${esc(pond.nama_kolam)}</strong><small>${esc(pond.tanggal_tebar)} · Bibit awal ${esc(formatNumber(pond.jumlah_bibit_awal, 'ekor'))} · Hidup ${esc(formatNumber(pond.stok_ikan_hidup, 'ekor'))}</small><p>${esc(pond.catatan || '')}</p><span class="badge ${status === 'AKTIF' ? 'badge-active' : 'badge-low'}">${esc(status)}</span></div><div class="actions"><button class="btn btn-small btn-secondary" type="button" data-edit-pond="${esc(pond.kolam_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-delete-pond="${esc(pond.kolam_id)}">Hapus</button></div></article>`;
+      }).join('') : '<div class="empty">Belum ada kolam.</div>';
+      list.querySelectorAll('[data-edit-pond]').forEach(button => button.addEventListener('click', () => {
+        const pond = managedPonds.find(item => String(item.kolam_id) === button.dataset.editPond);
+        if (pond) beginPondEdit(pond);
+      }));
+      list.querySelectorAll('[data-delete-pond]').forEach(button => button.addEventListener('click', async () => {
+        if (!window.confirm('Yakin hapus kolam ini? Transaksi aktif pada kolam harus dibatalkan terlebih dahulu.')) return;
+        button.disabled = true;
+        try {
+          await apiPost('manage_kolam', localStorage.getItem(TOKEN_KEY), { sub_action: 'delete', kolam_id: button.dataset.deletePond });
+          await loadDashboard();
+          setMessage(document.getElementById('app-message'), 'Kolam berhasil dihapus.', 'success');
+        } catch (error) {
+          setMessage(document.getElementById('app-message'), `Kolam tidak dapat dihapus: ${error.message}`, 'error');
+          button.disabled = false;
+        }
+      }));
+    }
+  }
+
+  function beginPondEdit(pond) {
+    const form = document.querySelector('[data-api-form][data-action="create_pond"]');
+    if (!form) return;
+    form.elements.kolam_id.value = pond.kolam_id || '';
+    form.elements.nama_kolam.value = pond.nama_kolam || '';
+    form.elements.tanggal_tebar.value = pond.tanggal_tebar || '';
+    form.elements.jumlah_bibit_awal.value = pond.jumlah_bibit_awal || 0;
+    form.elements.status.value = pond.status || 'AKTIF';
+    form.elements.catatan.value = pond.catatan || '';
+    document.getElementById('pond-form-submit').textContent = 'Simpan perubahan';
+    document.getElementById('cancel-pond-edit').hidden = false;
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetPondEditor() {
+    const form = document.querySelector('[data-api-form][data-action="create_pond"]');
+    if (!form) return;
+    form.reset();
+    form.elements.kolam_id.value = '';
+    document.getElementById('pond-form-submit').textContent = 'Tambah kolam';
+    document.getElementById('cancel-pond-edit').hidden = true;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    form.elements.tanggal_tebar.value = today;
+  }
+
+  async function loadAdminTransactions(start, end) {
+    try {
+      const response = await apiPost('list_transaksi_admin', localStorage.getItem(TOKEN_KEY), { start: start || '', end: end || '' });
+      const data = payloadOf(response);
+      managedTransactions = arrayFrom(data, ['transaksi']);
+      const operations = managedTransactions.filter(item => item.tabel !== 'KAS');
+      renderAdminTransactions(operations, document.getElementById('admin-recent-history'));
+      renderAdminTransactions(operations, document.getElementById('admin-stock-history'));
+      renderAdminTransactions(managedTransactions.filter(item =>
+        (item.tabel === 'MAGGOT' && ['PENJUALAN_SEGAR', 'PENJUALAN_KERING'].includes(item.jenis)) ||
+        (item.tabel === 'LELE' && item.jenis === 'PENJUALAN')
+      ), document.getElementById('sales-history'));
+      return managedTransactions;
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Riwayat transaksi admin tidak dapat dimuat: ${error.message}`, 'warning');
+      renderAdminTransactions([], document.getElementById('admin-recent-history'));
+      renderAdminTransactions([], document.getElementById('admin-stock-history'));
+      renderAdminTransactions([], document.getElementById('sales-history'));
+      return [];
+    }
+  }
+
+  function renderAdminTransactions(items, element) {
+    if (!element) return;
+    if (!items.length) {
+      element.innerHTML = '<div class="empty">Belum ada transaksi.</div>';
+      return;
+    }
+    element.innerHTML = items.map(item => {
+      const isMaggot = item.tabel === 'MAGGOT';
+      const isKas = item.tabel === 'KAS';
+      const status = String(item.status || '').toUpperCase();
+      const type = isKas ? item.kategori : (isMaggot ? item.jenis : `${item.jenis}${item.jenis === 'PAKAN' ? ` · ${item.jenis_pakan}` : ''}`);
+      const quantity = isKas
+        ? formatCurrency(item.nominal)
+        : (isMaggot ? `${formatNumber(item.jumlah, item.satuan)}` : `${formatNumber(item.jumlah_kg, 'kg')} · ${formatNumber(item.jumlah_ekor, 'ekor')}`);
+      const details = isKas ? item.keterangan : (isMaggot ? item.keterangan : item.sebab_atau_pembeli || item.keterangan);
+      const edit = status === 'AKTIF'
+        ? (isKas
+          ? `<button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button>`
+          : `<button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button>`)
+        : '';
+      return `<article class="account-row"><div class="account-info"><strong>${esc(type)}</strong><small>${esc(item.tanggal)} · ${esc(item.trx_id)}${item.kolam_id ? ` · Kolam ${esc(item.kolam_id)}` : ''}</small><p>${esc(details || '')}</p><span class="badge ${status === 'AKTIF' ? 'badge-active' : 'badge-cancelled'}">${esc(status)}</span></div><div class="account-actions"><span class="row-value">${esc(quantity)}</span>${edit}</div></article>`;
+    }).join('');
   }
 
   function renderHistory(items, element) {
@@ -903,8 +1043,9 @@
         data.unit = selected === 'PEMBELIAN_TELUR' ? 'MAGGOT' : 'LELE';
       }
       delete data.jumlah_dibeli;
+      if (data.kas_id) data.__action = 'update_kas';
     } else if (action === 'create_pond') {
-      data.sub_action = 'add';
+      data.sub_action = data.kolam_id ? 'update' : 'add';
       data.nama_kolam = data.nama_kolam || data.nama || '';
       data.jumlah_bibit_awal = data.jumlah_bibit_awal || 0;
       data.catatan = data.catatan || '';
@@ -932,10 +1073,12 @@
       data.id = data.id || data.trx_id || '';
     }
 
-    if (['record_maggot', 'record_fish', 'record_cash'].includes(action) && !data.trx_id) {
+    if (['record_maggot', 'record_fish', 'record_cash'].includes(action) && !data.trx_id && !data.kas_id) {
       data.trx_id = newTransactionId();
     }
-    return { action: routes[action] || action, data };
+    const apiAction = data.__action || routes[action] || action;
+    delete data.__action;
+    return { action: apiAction, data };
   }
 
   async function submitApiForm(event) {
@@ -965,8 +1108,13 @@
       await apiPost(submission.action, localStorage.getItem(TOKEN_KEY), submission.data);
       form.reset();
       updateConditionalFields();
+      if (formAction === 'record_cash') resetCashEditor();
+      if (formAction === 'create_pond') resetPondEditor();
       setMessage(message, 'Data berhasil disimpan.', 'success');
-      if (formAction === 'record_cash') loadCash();
+      if (formAction === 'record_cash') {
+        loadCash();
+        loadDashboard();
+      }
       if (formAction === 'create_pond' || formAction === 'adjust_stock' || formAction === 'cancel_transaction') loadDashboard();
       if (formAction === 'update_settings') loadSettings();
       if (formAction === 'record_maggot' || formAction === 'record_fish') loadDashboard();
@@ -1050,11 +1198,12 @@
   async function loadCash() {
     if (!currentUser || currentUser.role !== 'admin' || document.body.dataset.page !== 'admin') return;
     try {
-      const response = await apiPost('list_kas', localStorage.getItem(TOKEN_KEY), { limit: 20 });
+      const response = await apiPost('list_kas', localStorage.getItem(TOKEN_KEY), { limit: 100 });
       const data = payloadOf(response);
       const balance = document.getElementById('cash-balance');
       if (balance) balance.textContent = formatCurrency(data.saldo);
-      renderCashHistory(arrayFrom(data, ['kas']), document.getElementById('cash-history'));
+      managedCash = arrayFrom(data, ['kas']);
+      renderCashHistory(managedCash, document.getElementById('cash-history'));
     } catch (error) {
       const balance = document.getElementById('cash-balance');
       if (balance) balance.textContent = 'Tidak tersedia';
@@ -1072,8 +1221,156 @@
     element.innerHTML = items.map(item => {
       const status = String(item.status || 'AKTIF').toUpperCase();
       const badge = status === 'BATAL' ? 'badge-cancelled' : 'badge-active';
-      return `<div class="list-row"><div><strong>${esc(item.kategori || item.jenis || 'Transaksi kas')}</strong><small>${esc(item.tanggal || '')} · ${esc(item.keterangan || '')} · ${esc(item.kas_id || '')}</small><span class="badge ${badge}">${esc(status)}</span></div><div class="row-value">${esc(formatCurrency(item.nominal))}</div></div>`;
+      const actions = status === 'AKTIF'
+        ? `<div class="actions"><button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button></div>`
+        : '';
+      return `<div class="list-row"><div><strong>${esc(item.kategori || item.jenis || 'Transaksi kas')}</strong><small>${esc(item.tanggal || '')} · ${esc(item.keterangan || '')} · ${esc(item.kas_id || '')}</small><span class="badge ${badge}">${esc(status)}</span></div><div><div class="row-value">${esc(formatCurrency(item.nominal))}</div>${actions}</div></div>`;
     }).join('');
+  }
+
+  function beginCashEdit(item) {
+    const form = document.querySelector('[data-api-form][data-action="record_cash"]');
+    if (!form) return;
+    form.elements.kas_id.value = item.kas_id || '';
+    form.elements.tanggal.value = item.tanggal || '';
+    form.elements.jenis.value = ['PEMBELIAN_PAKAN', 'PEMBELIAN_BIBIT', 'PEMBELIAN_TELUR'].includes(item.kategori)
+      ? item.kategori : item.jenis;
+    form.elements.kategori.value = item.kategori || 'OPERASIONAL';
+    form.elements.nominal.value = item.nominal || '';
+    form.elements.nomor_nota.value = item.nomor_nota || '';
+    form.elements.keterangan.value = item.keterangan || '';
+    form.elements.unit.value = item.unit || 'UMUM';
+    form.elements.jumlah_dibeli.value = item.qty_beli || '';
+    updateConditionalFields();
+    document.getElementById('cash-form-submit').textContent = 'Simpan perubahan';
+    document.getElementById('cancel-cash-edit').hidden = false;
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetCashEditor() {
+    const form = document.querySelector('[data-api-form][data-action="record_cash"]');
+    if (!form) return;
+    form.reset();
+    form.elements.kas_id.value = '';
+    document.getElementById('cash-form-submit').textContent = 'Simpan transaksi kas';
+    document.getElementById('cancel-cash-edit').hidden = true;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    form.elements.tanggal.value = today;
+    updateConditionalFields();
+  }
+
+  function beginTransactionEdit(item) {
+    if (!item || String(item.status).toUpperCase() !== 'AKTIF') return;
+    const dialog = document.getElementById('transaction-edit-dialog');
+    const maggotForm = document.getElementById('edit-maggot-transaction');
+    const leleForm = document.getElementById('edit-lele-transaction');
+    if (!dialog || !maggotForm || !leleForm) return;
+    const isMaggot = item.tabel === 'MAGGOT';
+    maggotForm.hidden = !isMaggot;
+    leleForm.hidden = isMaggot;
+    if (isMaggot) {
+      maggotForm.elements.trx_id.value = item.trx_id;
+      maggotForm.elements.tanggal.value = item.tanggal;
+      maggotForm.elements.jenis.value = item.jenis;
+      maggotForm.elements.jumlah.value = item.jumlah;
+      maggotForm.elements.jumlah_hasil.value = item.jumlah_hasil;
+      maggotForm.elements.sumber_atau_pembeli.value = item.sumber_atau_pembeli || '';
+      maggotForm.elements.harga_total.value = item.harga_total || '';
+      maggotForm.elements.nomor_nota.value = item.nomor_nota || '';
+      maggotForm.elements.keterangan.value = item.keterangan || '';
+    } else {
+      leleForm.elements.trx_id.value = item.trx_id;
+      leleForm.elements.tanggal.value = item.tanggal;
+      const pondSelect = leleForm.elements.kolam_id;
+      pondSelect.innerHTML = `<option value="">Pilih kolam</option>${managedPonds.map(pond =>
+        `<option value="${esc(pond.kolam_id)}">${esc(pond.nama_kolam)}${String(pond.status).toUpperCase() !== 'AKTIF' ? ' · NONAKTIF' : ''}</option>`
+      ).join('')}`;
+      pondSelect.value = item.kolam_id || '';
+      leleForm.elements.jenis.value = item.jenis;
+      leleForm.elements.jenis_pakan.value = item.jenis_pakan || 'PELET';
+      leleForm.elements.jumlah_kg.value = item.jumlah_kg || '';
+      leleForm.elements.jumlah_ekor.value = item.jumlah_ekor || '';
+      leleForm.elements.sebab_atau_pembeli.value = item.sebab_atau_pembeli || '';
+      leleForm.elements.harga_total.value = item.harga_total || '';
+      leleForm.elements.nomor_nota.value = item.nomor_nota || '';
+      leleForm.elements.keterangan.value = item.keterangan || '';
+    }
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }
+
+  function closeTransactionDialog() {
+    const dialog = document.getElementById('transaction-edit-dialog');
+    if (!dialog) return;
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+  }
+
+  async function submitTransactionEdit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const action = form.id === 'edit-maggot-transaction' ? 'update_maggot' : 'update_lele';
+    button.disabled = true;
+    try {
+      await apiPost(action, localStorage.getItem(TOKEN_KEY), formValues(form));
+      closeTransactionDialog();
+      await refreshAdminData();
+      setMessage(document.getElementById('app-message'), 'Transaksi berhasil diperbarui.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Transaksi tidak dapat diperbarui: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function cancelAdminTransaction(table, id) {
+    if (!window.confirm('Yakin ingin membatalkan transaksi ini?')) return;
+    try {
+      await apiPost('batal_transaksi', localStorage.getItem(TOKEN_KEY), {
+        tabel: table, id: id, alasan: 'Dibatalkan Admin dari daftar transaksi'
+      });
+      await refreshAdminData();
+      setMessage(document.getElementById('app-message'), 'Transaksi berhasil dibatalkan.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Transaksi tidak dapat dibatalkan: ${error.message}`, 'error');
+    }
+  }
+
+  async function refreshAdminData() {
+    await loadDashboard();
+    await loadCash();
+    if (document.getElementById('report-form')) await loadReport();
+  }
+
+  async function handleAdminActionClick(event) {
+    const button = event.target.closest('[data-edit-maggot], [data-edit-lele], [data-cancel-transaction], [data-edit-kas], [data-cancel-kas]');
+    if (!button) return;
+    if (button.dataset.editMaggot) {
+      const item = managedTransactions.find(row => row.tabel === 'MAGGOT' && String(row.trx_id) === button.dataset.editMaggot);
+      beginTransactionEdit(item);
+    } else if (button.dataset.editLele) {
+      const item = managedTransactions.find(row => row.tabel === 'LELE' && String(row.trx_id) === button.dataset.editLele);
+      beginTransactionEdit(item);
+    } else if (button.dataset.cancelTransaction) {
+      await cancelAdminTransaction(button.dataset.cancelTransaction, button.dataset.transactionId);
+    } else if (button.dataset.editKas || button.dataset.cancelKas) {
+      const kasId = button.dataset.editKas || button.dataset.cancelKas;
+      const item = managedCash.find(row => String(row.kas_id) === kasId) ||
+        managedTransactions.find(row => row.tabel === 'KAS' && String(row.kas_id) === kasId);
+      if (!item) return;
+      const linkedSale = String(item.kategori).toUpperCase() === 'PENJUALAN'
+        ? managedTransactions.find(row => String(row.trx_id) === String(item.ref_trx_id))
+        : null;
+      if (button.dataset.editKas) {
+        if (linkedSale) beginTransactionEdit(linkedSale);
+        else beginCashEdit(item);
+      } else if (linkedSale) {
+        await cancelAdminTransaction(linkedSale.tabel, linkedSale.trx_id);
+      } else {
+        await cancelAdminTransaction('KAS', item.kas_id);
+      }
+    }
   }
 
   function setReminderTimes(value) {
@@ -1257,17 +1554,29 @@
     ).join('');
     renderChart(arrayFrom(data, ['grafik_harian']));
 
-    const productionItems = Object.entries(production).map(([key, value]) => ({ kelompok: 'Produksi', item: key, jumlah: value }));
-    const financeItems = Object.entries(finance).map(([key, value]) => ({ kelompok: 'Keuangan', item: key, jumlah: value }));
-    const stockItems = arrayFrom(data, ['stok_akhir']).map(item => ({ kelompok: 'Stok akhir', item: item.label || item.item, jumlah: `${item.qty} ${item.satuan || ''}` }));
-    const rows = productionItems.concat(financeItems, stockItems);
+    const transactions = arrayFrom(data, ['transaksi']);
+    const detail = document.getElementById('report-table');
+    const rows = transactions.map(item => {
+      const active = String(item.status).toUpperCase() === 'AKTIF';
+      const isMaggot = item.tabel === 'MAGGOT';
+      const isKas = item.tabel === 'KAS';
+      const label = isKas ? item.kategori : (isMaggot ? item.jenis : `${item.jenis}${item.jenis === 'PAKAN' ? ` · ${item.jenis_pakan}` : ''}`);
+      const amount = isKas
+        ? formatCurrency(item.nominal)
+        : (isMaggot ? formatNumber(item.jumlah, item.satuan) : `${formatNumber(item.jumlah_kg, 'kg')} · ${formatNumber(item.jumlah_ekor, 'ekor')}`);
+      const action = active
+        ? (isKas
+          ? `<td class="no-print"><button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button> <button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button></td>`
+          : `<td class="no-print"><button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button> <button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button></td>`)
+        : '<td class="no-print">—</td>';
+      const detailText = item.keterangan || item.sumber_atau_pembeli || item.sebab_atau_pembeli || '';
+      return `<tr><td>${esc(item.tanggal)}</td><td>${esc(label)}</td><td>${esc(amount)}</td><td>${esc(detailText)}</td><td>${esc(item.status)}</td>${action}</tr>`;
+    }).join('');
     if (!rows.length) {
-      document.getElementById('report-table').innerHTML = '<div class="empty">Tidak ada data pada periode ini.</div>';
+      detail.innerHTML = '<div class="empty">Tidak ada transaksi pada periode ini.</div>';
       return;
     }
-    document.getElementById('report-table').innerHTML = `<table><thead><tr><th>Kelompok</th><th>Item</th><th>Jumlah</th></tr></thead><tbody>${rows.map(row =>
-      `<tr><td>${esc(row.kelompok)}</td><td>${esc(row.item.replace(/_/g, ' '))}</td><td>${esc(row.jumlah)}</td></tr>`
-    ).join('')}</tbody></table>`;
+    detail.innerHTML = `<table class="report-table"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Jumlah</th><th>Keterangan</th><th>Status</th><th class="no-print">Aksi</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 
   function renderChart(items) {
@@ -1330,6 +1639,13 @@
     document.querySelectorAll('[data-cancel-kegiatan]').forEach(button => button.addEventListener('click', resetKegiatanForm));
     document.querySelectorAll('[data-modul-form]').forEach(form => form.addEventListener('submit', submitModule));
     document.querySelectorAll('[data-cancel-modul]').forEach(button => button.addEventListener('click', resetModuleForm));
+    document.getElementById('modul-type')?.addEventListener('change', updateModuleFields);
+    document.getElementById('cancel-cash-edit')?.addEventListener('click', resetCashEditor);
+    document.getElementById('cancel-pond-edit')?.addEventListener('click', resetPondEditor);
+    document.getElementById('edit-maggot-transaction')?.addEventListener('submit', submitTransactionEdit);
+    document.getElementById('edit-lele-transaction')?.addEventListener('submit', submitTransactionEdit);
+    document.querySelectorAll('[data-close-transaction]').forEach(button => button.addEventListener('click', closeTransactionDialog));
+    document.addEventListener('click', handleAdminActionClick);
     document.getElementById('cancel-user-edit')?.addEventListener('click', () => {
       resetUserEditor(document.getElementById('user-form'));
     });
@@ -1409,8 +1725,11 @@
     if (document.body.dataset.page === 'app' || document.body.dataset.page === 'admin') {
       bindAppEvents();
       updateConditionalFields();
+      updateModuleFields();
       defaultReportValues();
       resetKegiatanForm();
+      resetCashEditor();
+      resetPondEditor();
       checkSession();
     }
   }
