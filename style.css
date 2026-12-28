@@ -86,6 +86,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); box-shad
 .nav-btn { flex: 1; min-width: 0; border: 0; background: transparent; padding: 7px 3px 5px; color: #6b7970; border-radius: 12px; font-size: .67rem; font-weight: 700; cursor: pointer; }
 .nav-btn .nav-icon { display: block; margin-bottom: 3px; font-size: 1.15rem; }
 .nav-btn.active { color: #08733c; background: #eaf7ed; }
+body[data-page="admin"] .nav-inner { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+body[data-page="admin"] .nav-btn { min-height: 58px; padding: 6px 2px; font-size: .68rem; line-height: 1.15; white-space: normal; }
+body[data-page="admin"] .nav-btn .nav-icon { margin-bottom: 2px; }
 .admin-only[hidden], [hidden] { display: none !important; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .82rem; }
