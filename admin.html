@@ -11,10 +11,13 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body data-page="admin">
-  <header class="app-header admin-app-header">
+  <header class="app-header admin-app-header topbar">
     <div class="header-inner">
       <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Dashboard Admin</h1><p id="user-greeting">Administrasi usaha</p></div></div>
-      <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+      <div class="header-actions">
+        <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+        <button id="btnLogout" type="button" class="btn btn-sm btn-logout" aria-label="Keluar dari akun">Keluar</button>
+      </div>
     </div>
   </header>
   <div class="offline-banner" data-offline-banner>Anda sedang offline. Form tidak dihapus; kirim kembali saat internet tersedia.</div>
@@ -139,9 +142,16 @@
 
         <article class="card">
           <h2>Kelola pengguna</h2>
-          <form data-api-form data-action="create_user">
-            <div class="form-grid"><div class="field"><label for="new-user-name">Nama pengguna</label><input id="new-user-name" name="username" autocomplete="off" required></div><div class="field"><label for="new-user-full-name">Nama lengkap</label><input id="new-user-full-name" name="nama_lengkap" autocomplete="name" required></div><div class="field"><label for="new-user-password">Kata sandi awal</label><div class="password-control"><input id="new-user-password" name="password" type="password" minlength="8" autocomplete="new-password" required><button class="password-toggle" type="button" data-toggle-password="new-user-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div><div class="field"><label for="new-user-role">Peran</label><select id="new-user-role" name="role"><option value="petugas">Petugas</option><option value="admin">Admin</option></select></div></div>
-            <button class="btn" type="submit">Buat akun</button>
+          <form id="user-form" data-api-form data-action="create_user">
+            <input id="edit-user-id" name="user_id" type="hidden">
+            <div class="form-grid">
+              <div class="field"><label for="new-user-name">Nama pengguna</label><input id="new-user-name" name="username" autocomplete="off" required></div>
+              <div class="field"><label for="new-user-full-name">Nama lengkap</label><input id="new-user-full-name" name="nama_lengkap" autocomplete="name" required></div>
+              <div class="field"><label for="new-user-password">Kata sandi baru / awal</label><div class="password-control"><input id="new-user-password" name="password" type="password" minlength="6" autocomplete="new-password" required><button class="password-toggle" type="button" data-toggle-password="new-user-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div><small id="user-password-help">Minimal 6 karakter.</small></div>
+              <div class="field"><label for="new-user-role">Peran</label><select id="new-user-role" name="role"><option value="petugas">Petugas</option><option value="admin">Admin</option></select></div>
+              <div class="field" id="user-status-field" hidden><label for="new-user-status">Status akun</label><select id="new-user-status" name="aktif" disabled><option value="YA">Aktif</option><option value="TIDAK">Nonaktif</option></select></div>
+            </div>
+            <div class="actions"><button class="btn" id="user-form-submit" type="submit">Buat akun</button><button class="btn btn-outline" id="cancel-user-edit" type="button" hidden>Batal</button></div>
           </form>
           <h3 style="margin-top:18px">Akun yang terdaftar</h3>
           <div class="list" id="user-list"><div class="empty">Memuat daftar pengguna…</div></div>

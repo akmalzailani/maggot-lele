@@ -11,10 +11,13 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body data-page="app">
-  <header class="app-header">
+  <header class="app-header topbar">
     <div class="header-inner">
       <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Maggot & Lele</h1><p id="user-greeting">Aplikasi pencatatan</p></div></div>
-      <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+      <div class="header-actions">
+        <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+        <button id="btnLogout" type="button" class="btn btn-sm btn-logout" aria-label="Keluar dari akun">Keluar</button>
+      </div>
     </div>
   </header>
   <div class="offline-banner" data-offline-banner>Anda sedang offline. Form tidak dihapus; kirim kembali saat internet tersedia.</div>

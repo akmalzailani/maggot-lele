@@ -8,6 +8,7 @@
   const LOCK_PREFIX = 'ml_login_lock_';
   let deferredInstallPrompt = null;
   let currentUser = null;
+  let managedUsers = [];
   let reminderTimes = [];
 
   function esc(value) {
@@ -23,14 +24,29 @@
     try {
       const response = await apiPost('manage_users', localStorage.getItem(TOKEN_KEY), { sub_action: 'list' });
       const users = arrayFrom(payloadOf(response), ['users']);
+      managedUsers = users;
       if (!users.length) {
         container.innerHTML = '<div class="empty">Belum ada akun pengguna.</div>';
         return;
       }
       container.innerHTML = users.map(user => {
-        const active = user.aktif === 'YA';
-        return `<div class="list-row"><div><strong>${esc(user.nama_lengkap || user.username)}</strong><small>${esc(user.username)} · ${esc(user.role)} · ${active ? 'Aktif' : 'Nonaktif'}</small></div><button class="btn btn-small ${active ? 'btn-outline' : 'btn-secondary'}" type="button" data-toggle-user="${esc(user.user_id)}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div>`;
+        const active = String(user.aktif).toUpperCase() === 'YA';
+        const role = String(user.role || '').toLowerCase();
+        const isSelf = String(user.user_id) === String(currentUser.user_id);
+        const statusBadge = active ? 'badge-active' : 'badge-inactive';
+        const roleBadge = role === 'admin' ? 'badge-admin' : 'badge-petugas';
+        const toggleAction = isSelf && active
+          ? ''
+          : `<button class="btn btn-small btn-outline" type="button" data-toggle-user="${esc(user.user_id)}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button>`;
+        const deleteAction = isSelf
+          ? ''
+          : `<button class="btn btn-small btn-danger" type="button" data-delete-user="${esc(user.user_id)}">Hapus</button>`;
+        return `<article class="account-row"><div class="account-info"><strong>${esc(user.nama_lengkap || user.username)}</strong><small>${esc(user.username)} · ${esc(user.created_at || '')}</small><div class="account-badges"><span class="badge ${roleBadge}">${esc(role.toUpperCase())}</span><span class="badge ${statusBadge}">${active ? 'AKTIF' : 'NONAKTIF'}</span></div></div><div class="account-actions"><button class="btn btn-small btn-secondary" type="button" data-edit-user="${esc(user.user_id)}">Edit</button>${toggleAction}${deleteAction}</div></article>`;
       }).join('');
+      container.querySelectorAll('[data-edit-user]').forEach(button => button.addEventListener('click', () => {
+        const user = managedUsers.find(item => String(item.user_id) === button.dataset.editUser);
+        if (user) beginUserEdit(user);
+      }));
       container.querySelectorAll('[data-toggle-user]').forEach(button => button.addEventListener('click', async () => {
         button.disabled = true;
         try {
@@ -44,9 +60,74 @@
           button.disabled = false;
         }
       }));
+      container.querySelectorAll('[data-delete-user]').forEach(button => button.addEventListener('click', async () => {
+        const user = managedUsers.find(item => String(item.user_id) === button.dataset.deleteUser);
+        if (!user || String(user.user_id) === String(currentUser.user_id)) return;
+        if (!window.confirm(`Yakin hapus akun ${user.username}?`)) return;
+        button.disabled = true;
+        try {
+          await apiPost('manage_users', localStorage.getItem(TOKEN_KEY), {
+            sub_action: 'delete', user_id: user.user_id
+          });
+          await loadUsers();
+          setMessage(document.getElementById('app-message'), 'Akun dan sesi aktifnya berhasil dihapus.', 'success');
+        } catch (error) {
+          setMessage(document.getElementById('app-message'), `Akun tidak dapat dihapus: ${error.message}`, 'error');
+          button.disabled = false;
+        }
+      }));
     } catch (error) {
+      managedUsers = [];
       container.innerHTML = `<div class="notice error">${esc(`Daftar pengguna tidak dapat dimuat: ${error.message}`)}</div>`;
     }
+  }
+
+  function resetUserEditor(form) {
+    if (!form) return;
+    form.reset();
+    const userId = document.getElementById('edit-user-id');
+    const username = document.getElementById('new-user-name');
+    const password = document.getElementById('new-user-password');
+    const role = document.getElementById('new-user-role');
+    const statusField = document.getElementById('user-status-field');
+    const status = document.getElementById('new-user-status');
+    const submit = document.getElementById('user-form-submit');
+    const cancel = document.getElementById('cancel-user-edit');
+    const help = document.getElementById('user-password-help');
+    if (userId) userId.value = '';
+    if (username) username.readOnly = false;
+    if (password) {
+      password.value = '';
+      password.required = true;
+    }
+    if (role) role.disabled = false;
+    if (statusField) statusField.hidden = true;
+    if (status) status.disabled = true;
+    if (submit) submit.textContent = 'Buat akun';
+    if (cancel) cancel.hidden = true;
+    if (help) help.textContent = 'Minimal 6 karakter.';
+  }
+
+  function beginUserEdit(user) {
+    const form = document.getElementById('user-form');
+    if (!form) return;
+    const isSelf = String(user.user_id) === String(currentUser.user_id);
+    document.getElementById('edit-user-id').value = user.user_id;
+    document.getElementById('new-user-name').value = user.username || '';
+    document.getElementById('new-user-name').readOnly = true;
+    document.getElementById('new-user-full-name').value = user.nama_lengkap || '';
+    document.getElementById('new-user-password').value = '';
+    document.getElementById('new-user-password').required = false;
+    document.getElementById('new-user-role').value = user.role || 'petugas';
+    document.getElementById('new-user-role').disabled = isSelf;
+    document.getElementById('user-status-field').hidden = false;
+    document.getElementById('new-user-status').disabled = isSelf;
+    document.getElementById('new-user-status').value = String(user.aktif || 'YA').toUpperCase();
+    document.getElementById('user-form-submit').textContent = 'Simpan Perubahan';
+    document.getElementById('cancel-user-edit').hidden = false;
+    document.getElementById('user-password-help').textContent = 'Kosongkan jika tidak ingin mereset password.';
+    document.getElementById('new-user-full-name').focus();
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function setMessage(target, text, type) {
@@ -230,6 +311,27 @@
         console.error('Service Worker gagal didaftarkan:', error);
       });
     }
+  }
+
+  function initLogoutButton() {
+    const button = document.getElementById('btnLogout');
+    if (!button) return;
+    button.addEventListener('click', async () => {
+      if (!window.confirm('Yakin ingin keluar?')) return;
+      button.disabled = true;
+      const loginPage = document.body.dataset.page === 'admin' ? './login-admin.html' : './login.html';
+      try {
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (token) await apiPost('logout', token, {});
+      } catch (error) {
+        console.error('Logout server gagal:', error);
+        window.alert(`Sesi lokal akan dihapus, tetapi server gagal memproses logout: ${error.message}`);
+      } finally {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        location.href = loginPage;
+      }
+    });
   }
 
   function initPasswordToggles() {
@@ -603,8 +705,8 @@
       delete data.kapasitas;
       delete data.keterangan;
     } else if (action === 'create_user') {
-      data.sub_action = 'add';
-      data.nama_lengkap = data.nama_lengkap || data.username || '';
+      data.sub_action = data.user_id ? 'update' : 'add';
+      if (!data.user_id) delete data.aktif;
     } else if (action === 'update_settings') {
       const times = Array.isArray(data.jadwal_notifikasi) ? data.jadwal_notifikasi : [];
       return {
@@ -662,8 +764,7 @@
       if (formAction === 'update_settings') loadSettings();
       if (formAction === 'record_maggot' || formAction === 'record_fish') loadDashboard();
       if (formAction === 'create_user') {
-        const role = document.getElementById('new-user-role');
-        if (role) role.value = 'petugas';
+        resetUserEditor(form);
         loadUsers();
       }
     } catch (error) {
@@ -969,6 +1070,9 @@
     document.getElementById('report-form')?.addEventListener('submit', loadReport);
     document.getElementById('print-report')?.addEventListener('click', () => window.print());
     document.getElementById('download-csv')?.addEventListener('click', downloadCsv);
+    document.getElementById('cancel-user-edit')?.addEventListener('click', () => {
+      resetUserEditor(document.getElementById('user-form'));
+    });
     document.getElementById('settings-form')?.addEventListener('submit', event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -1029,6 +1133,7 @@
   function init() {
     startClock();
     initPasswordToggles();
+    initLogoutButton();
     updateConnectivity();
     window.addEventListener('online', updateConnectivity);
     window.addEventListener('offline', updateConnectivity);
