@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'maggot-lele-ui-v12';
+const CACHE_NAME = 'maggot-lele-ui-v14';
 const STATIC_ASSETS = [
   './',
   './index.html',

@@ -3,8 +3,9 @@
 (() => {
   const config = window.APP_CONFIG || {};
   const API_URL = config.apiUrl;
-  const TOKEN_KEY = 'ml_token';
-  const USER_KEY = 'ml_user';
+  const isAdminPage = document.body.dataset.page === 'admin' || document.body.dataset.loginRole === 'admin';
+  const TOKEN_KEY = isAdminPage ? 'ml_admin_token' : 'ml_petugas_token';
+  const USER_KEY = isAdminPage ? 'ml_admin_user' : 'ml_petugas_user';
   const LOCK_PREFIX = 'ml_login_lock_';
   let deferredInstallPrompt = null;
   let currentUser = null;
@@ -846,10 +847,14 @@
       const histories = arrayFrom(payloadOf(response), ['riwayat']);
       ownTransactions = histories;
       renderHistory(histories, document.getElementById('recent-history'));
-      renderHistory(histories.slice(0, 12), document.getElementById('admin-recent-history'));
+      if (!currentUser || currentUser.role !== 'admin') {
+        renderHistory(histories.slice(0, 12), document.getElementById('admin-recent-history'));
+      }
     } catch (error) {
       renderHistory([], document.getElementById('recent-history'));
-      renderHistory([], document.getElementById('admin-recent-history'));
+      if (!currentUser || currentUser.role !== 'admin') {
+        renderHistory([], document.getElementById('admin-recent-history'));
+      }
       setMessage(document.getElementById('app-message'), `Riwayat input tidak dapat dimuat: ${error.message}`, 'warning');
     }
     try {
@@ -974,8 +979,8 @@
         ? (isKas
           ? `<button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button>`
           : `<button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button>`)
-        : (element.id === 'admin-stock-history' && status === 'BATAL' && !isKas
-          ? `<button class="btn btn-small btn-danger" type="button" data-delete-cancelled="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Hapus permanen</button>`
+        : (status === 'BATAL'
+          ? `<button class="btn btn-small btn-danger" type="button" data-delete-cancelled="${esc(item.tabel)}" data-transaction-id="${esc(isKas ? item.kas_id : item.trx_id)}">Hapus permanen</button>`
           : '');
       return `<article class="account-row"><div class="account-info"><strong>${esc(type)}</strong><small>${esc(item.tanggal)}${item.kolam_id ? ` · Kolam ${esc(item.kolam_id)}` : ''}</small><p>${esc(details || '')}</p><span class="badge ${status === 'AKTIF' ? 'badge-active' : 'badge-cancelled'}">${esc(status)}</span></div><div class="account-actions"><span class="row-value">${esc(quantity)}</span>${edit}</div></article>`;
     }).join('');
@@ -1264,7 +1269,9 @@
       const badge = status === 'BATAL' ? 'badge-cancelled' : 'badge-active';
       const actions = status === 'AKTIF'
         ? `<div class="actions"><button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button></div>`
-        : '';
+        : (status === 'BATAL'
+          ? `<div class="actions"><button class="btn btn-small btn-danger" type="button" data-delete-cancelled="KAS" data-transaction-id="${esc(item.kas_id)}">Hapus permanen</button></div>`
+          : '');
       return `<div class="list-row"><div><strong>${esc(item.kategori || item.jenis || 'Transaksi kas')}</strong><small>${esc(item.tanggal || '')} · ${esc(item.keterangan || '')} · ${esc(item.kas_id || '')}</small><span class="badge ${badge}">${esc(status)}</span></div><div><div class="row-value">${esc(formatCurrency(item.nominal))}</div>${actions}</div></div>`;
     }).join('');
   }
@@ -1407,7 +1414,20 @@
     } else if (button.dataset.cancelMyTransaction) {
       await cancelOwnTransaction(button.dataset.cancelMyTransaction, button.dataset.transactionId);
     } else if (button.dataset.deleteCancelled) {
-      await deleteCancelledTransaction(button.dataset.deleteCancelled, button.dataset.transactionId);
+      const table = button.dataset.deleteCancelled;
+      const id = button.dataset.transactionId;
+      if (table === 'KAS') {
+        const kasItem = managedCash.find(row => String(row.kas_id) === id) ||
+          managedTransactions.find(row => row.tabel === 'KAS' && String(row.kas_id) === id);
+        const linkedSale = kasItem && String(kasItem.kategori).toUpperCase() === 'PENJUALAN'
+          ? managedTransactions.find(row => row.tabel !== 'KAS' && String(row.trx_id) === String(kasItem.ref_trx_id))
+          : null;
+        if (linkedSale && String(linkedSale.status).toUpperCase() === 'BATAL') {
+          await deleteCancelledTransaction(linkedSale.tabel, linkedSale.trx_id);
+          return;
+        }
+      }
+      await deleteCancelledTransaction(table, id);
     } else if (button.dataset.editKas || button.dataset.cancelKas) {
       const kasId = button.dataset.editKas || button.dataset.cancelKas;
       const item = managedCash.find(row => String(row.kas_id) === kasId) ||
