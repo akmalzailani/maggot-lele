@@ -153,6 +153,13 @@ body[data-page="admin"] .app-header { background: linear-gradient(120deg, #0f172
   .header-actions { gap: 4px; }
   .btn-sm { min-width: 56px; padding: 7px 8px; font-size: .75rem; }
 }
+body[data-page="public"] .page-shell { margin-bottom: 24px; }
+.site-credit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 9px 16px; padding: 15px 8px 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; text-align: center; }
+.instagram-credit { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border: 1px solid #f1c8df; border-radius: 999px; color: #b83280; font-weight: 750; text-decoration: none; transition: background-color .16s ease, transform .16s ease; }
+.instagram-credit svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.instagram-credit .instagram-dot { fill: currentColor; stroke: none; }
+.instagram-credit:hover { background: #fff3f9; transform: translateY(-1px); }
+.instagram-credit:focus-visible { outline: 3px solid rgba(184, 50, 128, .3); outline-offset: 3px; }
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
   html, body { min-height: 0; color: #000; background: #fff !important; }
