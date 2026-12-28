@@ -134,6 +134,17 @@ th { color: var(--muted); font-size: .73rem; }
   text-align: right;
   white-space: nowrap;
 }
+.report-table tr.group-row th {
+  background: #e8f7ed;
+  color: #17613a;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.report-table tr.total {
+  background: #f1f5f9;
+  font-weight: 700;
+}
 .chart { min-height: 175px; display: flex; align-items: end; gap: 7px; padding: 20px 4px 4px; overflow-x: auto; }
 .chart-column { min-width: 35px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 6px; height: 145px; }
 .chart-bar { width: min(100%, 38px); min-height: 3px; border-radius: 8px 8px 3px 3px; background: linear-gradient(180deg, #39c76b, #0f766e); transition: height .25s ease; }

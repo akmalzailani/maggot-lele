@@ -1528,17 +1528,23 @@
     if (to) to.value = parts;
   }
 
+  let reportRequestId = 0;
+
   async function loadReport(event) {
     if (event) event.preventDefault();
     const form = document.getElementById('report-form');
+    if (!form) return;
+    const requestId = ++reportRequestId;
     const values = reportQueryData(formValues(form));
     setMessage(document.getElementById('app-message'), 'Memuat laporan…', 'info');
     try {
       const response = await apiPost('get_laporan', localStorage.getItem(TOKEN_KEY), values);
+      if (requestId !== reportRequestId) return;
       const data = payloadOf(response);
-      renderReport(data);
+      renderReport(data, values.unit);
       setMessage(document.getElementById('app-message'), 'Laporan berhasil dimuat.', 'success');
     } catch (error) {
+      if (requestId !== reportRequestId) return;
       setMessage(document.getElementById('app-message'), `Laporan tidak dapat dimuat: ${error.message}`, 'error');
     }
   }
@@ -1558,9 +1564,11 @@
     return data;
   }
 
-  function renderReport(data) {
+  function renderReport(data, requestedUnit) {
     const production = data.produksi || {};
     const finance = data.keuangan || {};
+    const reportUnit = String(requestedUnit || data.unit || 'SEMUA').trim().toUpperCase();
+    const unitLabels = { SEMUA: 'Semua unit', MAGGOT: 'Maggot', LELE: 'Lele', KAS: 'Kas' };
     const summaryFields = [
       ['Saldo awal', formatCurrency(finance.saldo_awal)],
       ['Penjualan', formatCurrency(finance.penjualan)],
@@ -1569,15 +1577,21 @@
       ['Laba / rugi', formatCurrency(finance.laba_rugi)],
       ['Saldo akhir', formatCurrency(finance.saldo_akhir)]
     ];
-    document.getElementById('report-summary').innerHTML = summaryFields.map(([label, value]) =>
-      `<article class="card metric"><span class="metric-label">${esc(label)}</span><strong class="metric-value">${esc(value)}</strong></article>`
-    ).join('');
+    const summaryEl = document.getElementById('report-summary');
+    if (summaryEl) {
+      summaryEl.innerHTML = summaryFields.map(([label, value]) =>
+        `<article class="card metric"><span class="metric-label">${esc(label)}</span><strong class="metric-value">${esc(value)}</strong></article>`
+      ).join('');
+    }
     const printedAt = new Intl.DateTimeFormat('id-ID', {
       timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short'
     }).format(new Date());
-    document.getElementById('report-period-label').textContent = data.periode && data.periode.label || '—';
-    document.getElementById('report-unit-label').textContent = String(data.unit || 'SEMUA') === 'SEMUA' ? 'Semua unit' : String(data.unit);
-    document.getElementById('report-print-time').textContent = printedAt;
+    const periodLabel = document.getElementById('report-period-label');
+    if (periodLabel) periodLabel.textContent = data.periode && data.periode.label || '—';
+    const unitLabel = document.getElementById('report-unit-label');
+    if (unitLabel) unitLabel.textContent = unitLabels[reportUnit] || reportUnit;
+    const printTime = document.getElementById('report-print-time');
+    if (printTime) printTime.textContent = printedAt;
     const financeRows = [
       ['Saldo Awal', finance.saldo_awal, false],
       ['Total Penjualan', finance.penjualan, false],
@@ -1586,45 +1600,72 @@
       ['Laba/Rugi', finance.laba_rugi, false],
       ['Saldo Akhir', finance.saldo_akhir, true]
     ];
-    document.getElementById('report-finance-rows').innerHTML = financeRows.map(([label, value, total]) =>
-      `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td><td>${esc(formatCurrency(value))}</td></tr>`
-    ).join('');
-    const reportUnit = String(data.unit || 'SEMUA').toUpperCase();
+    const financeBody = document.getElementById('report-finance-rows');
+    if (financeBody) {
+      financeBody.innerHTML = financeRows.map(([label, value, total]) =>
+        `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td><td class="num">${esc(formatCurrency(value))}</td></tr>`
+      ).join('');
+    }
     const showMaggot = reportUnit === 'SEMUA' || reportUnit === 'MAGGOT';
     const showLele = reportUnit === 'SEMUA' || reportUnit === 'LELE';
-    document.getElementById('report-production-section').hidden = reportUnit === 'KAS';
-    const productionRows = [];
+    const productionSection = document.getElementById('report-production-section');
+    if (productionSection) productionSection.hidden = reportUnit === 'KAS';
+    const productionHtml = [];
+    const addProductionGroup = (title, rows) => {
+      if (!rows.length) return;
+      productionHtml.push(`<tr class="group-row"><th colspan="2">${esc(title)}</th></tr>`);
+      rows.forEach(([label, value]) => {
+        productionHtml.push(`<tr><td>${esc(label)}</td><td class="num">${esc(value)}</td></tr>`);
+      });
+    };
     if (showMaggot) {
-      productionRows.push(
+      addProductionGroup('Unit Maggot BSF', [
         ['Sampah Masuk', formatNumber(production.sampah_masuk_kg, 'kg')],
         ['Telur Tetas', formatNumber(production.telur_tetas_gram, 'gram')],
         ['Panen Maggot Segar', formatNumber(production.panen_maggot_segar_kg, 'kg')],
         ['Hasil Kering', formatNumber(production.hasil_maggot_kering_kg, 'kg')],
-        ['Pakan Maggot Segar', formatNumber(production.maggot_untuk_pakan_kg, 'kg')],
+        ['Maggot untuk Pakan Lele', formatNumber(production.maggot_untuk_pakan_kg, 'kg')],
         ['Penjualan Maggot Segar', formatNumber(production.jual_maggot_segar_kg, 'kg')],
         ['Penjualan Maggot Kering', formatNumber(production.jual_maggot_kering_kg, 'kg')]
-      );
+      ]);
     }
     if (showLele) {
-      productionRows.push(
+      addProductionGroup('Unit Lele', [
         ['Pakan Pelet', formatNumber(production.pakan_pelet_kg, 'kg')],
         ['Pakan Maggot Segar', formatNumber(production.pakan_maggot_segar_kg, 'kg')],
         ['Pakan Maggot Kering', formatNumber(production.pakan_maggot_kering_kg, 'kg')],
         ['Panen Lele', `${formatNumber(production.panen_lele_kg, 'kg')} · ${formatNumber(production.panen_lele_ekor, 'ekor')}`],
         ['Penjualan Lele', formatNumber(production.jual_lele_kg, 'kg')],
         ['Kematian & Persentase', `${formatNumber(production.kematian_ekor, 'ekor')} · ${formatNumber(production.persen_kematian, '%')}`]
-      );
+      ]);
     }
-    arrayFrom(data, ['stok_akhir']).forEach(item => {
-      productionRows.push([`Stok akhir — ${item.label || item.item || 'Item'}`, formatNumber(item.qty, item.satuan || '')]);
-    });
-    document.getElementById('report-production-rows').innerHTML = productionRows.map(([label, value]) =>
-      `<tr><td>${esc(label)}</td><td>${esc(value)}</td></tr>`
-    ).join('');
+    const allowedStockItems = {
+      MAGGOT: ['TELUR', 'MAGGOT_SEGAR', 'MAGGOT_KERING'],
+      LELE: ['PELET', 'BIBIT', 'LELE_PANEN']
+    };
+    const stockRows = arrayFrom(data, ['stok_akhir']).filter(item => {
+      if (reportUnit === 'SEMUA') return true;
+      if (reportUnit === 'KAS') return false;
+      const itemKey = String(item.item || '').trim().toUpperCase();
+      return (allowedStockItems[reportUnit] || []).includes(itemKey);
+    }).map(item => [item.label || item.item || 'Item', formatNumber(item.qty, item.satuan || '')]);
+    if (stockRows.length) {
+      addProductionGroup(reportUnit === 'SEMUA' ? 'Stok Akhir' : `Stok Akhir (${unitLabels[reportUnit] || reportUnit})`, stockRows);
+    }
+    const productionBody = document.getElementById('report-production-rows');
+    if (productionBody) {
+      productionBody.innerHTML = productionHtml.join('');
+    }
     renderChart(arrayFrom(data, ['grafik_harian']));
 
-    const transactions = arrayFrom(data, ['transaksi']);
+    const transactions = arrayFrom(data, ['transaksi']).filter(item => {
+      if (reportUnit === 'SEMUA') return true;
+      const tableName = String(item.tabel || '').trim().toUpperCase();
+      if (tableName === 'KAS') return reportUnit === 'KAS' || String(item.unit || '').trim().toUpperCase() === reportUnit;
+      return tableName === reportUnit;
+    });
     const detail = document.getElementById('report-table');
+    if (!detail) return;
     const rows = transactions.map(item => {
       const isMaggot = item.tabel === 'MAGGOT';
       const isKas = item.tabel === 'KAS';
@@ -1645,6 +1686,7 @@
 
   function renderChart(items) {
     const chart = document.getElementById('report-chart');
+    if (!chart) return;
     if (!items.length) {
       chart.innerHTML = '<div class="empty">Tidak ada data grafik untuk filter ini.</div>';
       return;
@@ -1697,6 +1739,7 @@
     });
     document.getElementById('enable-notifications')?.addEventListener('click', enableNotifications);
     document.getElementById('report-form')?.addEventListener('submit', loadReport);
+    document.getElementById('report-unit')?.addEventListener('change', () => loadReport());
     document.getElementById('print-report')?.addEventListener('click', () => window.print());
     document.getElementById('download-csv')?.addEventListener('click', downloadCsv);
     document.querySelectorAll('[data-kegiatan-form]').forEach(form => form.addEventListener('submit', submitKegiatan));
