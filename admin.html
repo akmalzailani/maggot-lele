@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Dashboard administrator usaha maggot BSF dan lele Karang Taruna.">
+  <title>Dashboard Admin | Maggot & Lele</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-page="admin">
+  <header class="app-header admin-app-header">
+    <div class="header-inner">
+      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Dashboard Admin</h1><p id="user-greeting">Administrasi usaha</p></div></div>
+      <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+    </div>
+  </header>
+  <div class="offline-banner" data-offline-banner>Anda sedang offline. Form tidak dihapus; kirim kembali saat internet tersedia.</div>
+  <main class="page-shell">
+    <div id="app-message" aria-live="polite"></div>
+    <section id="change-password-panel" class="card" hidden>
+      <h2>Ganti kata sandi terlebih dahulu</h2>
+      <p class="page-subtitle">Untuk keamanan akun, buat kata sandi baru sebelum melanjutkan.</p>
+      <form data-api-form data-action="change_password">
+        <div class="form-grid">
+          <div class="field"><label for="current-password">Kata sandi saat ini</label><div class="password-control"><input id="current-password" name="old_password" type="password" autocomplete="current-password" required><button class="password-toggle" type="button" data-toggle-password="current-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div>
+          <div class="field"><label for="new-password">Kata sandi baru</label><div class="password-control"><input id="new-password" name="new_password" type="password" minlength="8" autocomplete="new-password" required><button class="password-toggle" type="button" data-toggle-password="new-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div>
+        </div>
+        <button class="btn" type="submit">Simpan kata sandi baru</button>
+      </form>
+    </section>
+    <div id="app-content" hidden>
+      <section class="tabs" data-tab-panel="kas">
+        <h2 class="page-title">Kas usaha</h2>
+        <p class="page-subtitle">Pantau saldo dan catat transaksi kas masuk atau keluar.</p>
+        <article class="card metric"><span class="metric-label">Saldo kas saat ini</span><strong class="metric-value" id="cash-balance">Memuat…</strong><span class="metric-note">Saldo berdasarkan transaksi</span></article>
+        <article class="card">
+          <h2>Catat transaksi kas</h2>
+          <form data-api-form data-action="record_cash">
+            <div class="form-grid">
+              <div class="field"><label for="cash-type">Jenis transaksi</label><select id="cash-type" name="jenis" required>
+                <option value="MASUK">Kas masuk</option><option value="KELUAR">Kas keluar</option><option value="PEMBELIAN_PAKAN">Pembelian pakan</option><option value="PEMBELIAN_BIBIT">Pembelian bibit</option><option value="PEMBELIAN_TELUR">Pembelian telur</option>
+              </select></div>
+              <div class="field"><label for="cash-amount">Nominal (Rp)</label><input id="cash-amount" name="nominal" type="number" min="1" step="1" inputmode="numeric" required></div>
+              <div class="field" data-cash-quantity hidden><label for="cash-quantity">Jumlah dibeli</label><input id="cash-quantity" name="jumlah_dibeli" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+              <div class="field"><label for="cash-unit">Unit</label><select id="cash-unit" name="unit"><option value="UMUM">Umum</option><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option></select></div>
+              <div class="field"><label for="cash-description">Keterangan</label><input id="cash-description" name="keterangan" maxlength="250" required></div>
+            </div>
+            <button class="btn" type="submit">Simpan transaksi kas</button>
+          </form>
+        </article>
+        <article class="card"><h2>Riwayat kas</h2><div class="list" id="cash-history"><div class="empty">Memuat transaksi…</div></div></article>
+      </section>
+
+      <section class="tabs" data-tab-panel="admin" hidden>
+        <h2 class="page-title">Administrasi usaha</h2>
+        <p class="page-subtitle">Laporan, penjualan, kolam, pengaturan, akun, dan koreksi data.</p>
+
+        <article class="card">
+          <h2>Laporan & ekspor</h2>
+          <form id="report-form">
+            <div class="form-grid">
+              <div class="field"><label for="report-period">Periode</label><select id="report-period" name="periode"><option value="harian">Harian</option><option value="mingguan">Mingguan (Senin–Minggu)</option><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option><option value="rentang">Rentang tanggal</option></select></div>
+              <div class="field"><label for="report-unit">Unit</label><select id="report-unit" name="unit"><option value="">Semua unit</option><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option><option value="KAS">Kas</option></select></div>
+              <div class="field" data-report-date><label for="report-date">Tanggal</label><input id="report-date" name="tanggal" type="date"></div>
+              <div class="field" data-report-month hidden><label for="report-month">Bulan</label><input id="report-month" name="bulan" type="month"></div>
+              <div class="field" data-report-year hidden><label for="report-year">Tahun</label><input id="report-year" name="tahun" type="number" min="2000" max="2100"></div>
+              <div class="field" data-report-from hidden><label for="report-from">Dari tanggal</label><input id="report-from" name="dari" type="date"></div>
+              <div class="field" data-report-to hidden><label for="report-to">Sampai tanggal</label><input id="report-to" name="sampai" type="date"></div>
+            </div>
+            <div class="actions"><button class="btn" type="submit">Tampilkan laporan</button><button class="btn btn-outline" type="button" id="print-report">Cetak / PDF</button><button class="btn btn-secondary" type="button" id="download-csv">Unduh CSV</button></div>
+          </form>
+          <div class="grid" id="report-summary" style="margin-top:14px"><div class="empty">Pilih filter untuk memuat laporan.</div></div>
+          <h3>Grafik aktivitas</h3><div class="chart" id="report-chart"><div class="empty">Belum ada data grafik.</div></div>
+          <h3>Detail laporan</h3><div class="table-wrap" id="report-table"><div class="empty">Data laporan akan muncul di sini.</div></div>
+        </article>
+
+        <article class="card">
+          <h2>Catat penjualan maggot</h2>
+          <form data-api-form data-action="record_maggot">
+            <div class="form-grid">
+              <div class="field"><label for="maggot-type">Jenis penjualan</label><select id="maggot-type" name="jenis"><option value="PENJUALAN_SEGAR">Maggot segar</option><option value="PENJUALAN_KERING">Maggot kering</option></select></div>
+              <div class="field"><label for="maggot-quantity">Jumlah (kg)</label><input id="maggot-quantity" name="jumlah" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+              <div class="field"><label for="maggot-sale-price">Nilai penjualan (Rp)</label><input id="maggot-sale-price" name="nominal" type="number" min="0" step="1" inputmode="numeric" required></div>
+              <div class="field"><label for="maggot-buyer">Pembeli</label><input id="maggot-buyer" name="pembeli" maxlength="120"></div>
+              <div class="field"><label for="maggot-invoice">Nomor nota</label><input id="maggot-invoice" name="nomor_nota" maxlength="80"></div>
+              <div class="field full"><label for="maggot-notes">Catatan</label><input id="maggot-notes" name="catatan" maxlength="250"></div>
+            </div>
+            <button class="btn" type="submit">Simpan penjualan maggot</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Catat penjualan lele</h2>
+          <form data-api-form data-action="record_fish">
+            <div class="form-grid">
+              <div class="field"><label for="pond-select">Kolam</label><select id="pond-select" name="kolam_id" required><option value="">Memuat daftar kolam…</option></select></div>
+              <input type="hidden" name="jenis" value="PENJUALAN">
+              <div class="field"><label for="fish-quantity">Jumlah (kg)</label><input id="fish-quantity" name="jumlah" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+              <div class="field"><label for="fish-sale-price">Nilai penjualan (Rp)</label><input id="fish-sale-price" name="nominal" type="number" min="0" step="1" inputmode="numeric" required></div>
+              <div class="field"><label for="fish-buyer">Pembeli</label><input id="fish-buyer" name="pembeli" maxlength="120"></div>
+              <div class="field"><label for="fish-invoice">Nomor nota</label><input id="fish-invoice" name="nomor_nota" maxlength="80"></div>
+              <div class="field full"><label for="fish-notes">Catatan</label><input id="fish-notes" name="catatan" maxlength="250"></div>
+            </div>
+            <button class="btn" type="submit">Simpan penjualan lele</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Kelola kolam</h2>
+          <form data-api-form data-action="create_pond">
+            <div class="form-grid"><div class="field"><label for="pond-name">Nama kolam</label><input id="pond-name" name="nama_kolam" maxlength="80" required></div><div class="field"><label for="pond-capacity">Jumlah bibit awal (ekor)</label><input id="pond-capacity" name="jumlah_bibit_awal" type="number" min="0" step="1" required></div><div class="field full"><label for="pond-description">Catatan</label><input id="pond-description" name="catatan" maxlength="200"></div></div>
+            <button class="btn" type="submit">Tambah kolam</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Pengaturan & jadwal notifikasi</h2>
+          <form id="settings-form" data-api-form data-action="update_settings">
+            <label class="field checkline"><input id="public-finance-setting" name="tampilkan_keuangan_publik" type="checkbox"><span>Tampilkan penjualan dan saldo kas di halaman publik</span></label>
+            <div class="field"><label for="reminder-times">Jadwal pengingat (WIB)</label><input id="reminder-times" name="jadwal_notifikasi" type="text" placeholder="08:00, 16:00" inputmode="text"><small>Masukkan satu atau beberapa jam format HH:mm, pisahkan dengan koma.</small></div>
+            <button class="btn" type="submit">Simpan pengaturan</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Kelola pengguna</h2>
+          <form data-api-form data-action="create_user">
+            <div class="form-grid"><div class="field"><label for="new-user-name">Nama pengguna</label><input id="new-user-name" name="username" autocomplete="off" required></div><div class="field"><label for="new-user-full-name">Nama lengkap</label><input id="new-user-full-name" name="nama_lengkap" autocomplete="name" required></div><div class="field"><label for="new-user-password">Kata sandi awal</label><div class="password-control"><input id="new-user-password" name="password" type="password" minlength="8" autocomplete="new-password" required><button class="password-toggle" type="button" data-toggle-password="new-user-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div><div class="field"><label for="new-user-role">Peran</label><select id="new-user-role" name="role"><option value="petugas">Petugas</option><option value="admin">Admin</option></select></div></div>
+            <button class="btn" type="submit">Buat akun</button>
+          </form>
+          <h3 style="margin-top:18px">Akun yang terdaftar</h3>
+          <div class="list" id="user-list"><div class="empty">Memuat daftar pengguna…</div></div>
+        </article>
+
+        <article class="card">
+          <h2>Penyesuaian stok</h2>
+          <p class="hint">Gunakan penyesuaian untuk koreksi stok yang sudah diverifikasi.</p>
+          <form data-api-form data-action="adjust_stock">
+            <div class="form-grid">
+              <div class="field"><label for="adjust-stock-type">Jenis stok</label><select id="adjust-stock-type" name="item"><option value="MAGGOT_SEGAR">Maggot segar</option><option value="MAGGOT_KERING">Maggot kering</option><option value="LELE_HIDUP">Lele hidup</option><option value="LELE_PANEN">Lele panen</option><option value="PELET">Pelet</option><option value="BIBIT">Bibit lele</option><option value="TELUR">Telur BSF</option></select></div>
+              <div class="field" data-adjust-pond hidden><label for="adjust-pond-select">Kolam lele</label><select id="adjust-pond-select" name="kolam_id"><option value="">Pilih kolam</option></select></div>
+              <div class="field"><label for="adjust-direction">Arah penyesuaian</label><select id="adjust-direction" name="arah"><option value="MASUK">Tambah stok</option><option value="KELUAR">Kurangi stok</option></select></div>
+              <div class="field"><label for="adjust-amount">Jumlah penyesuaian</label><input id="adjust-amount" name="jumlah" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+              <div class="field full"><label for="adjust-reason">Alasan penyesuaian</label><input id="adjust-reason" name="alasan" maxlength="250" required></div>
+            </div>
+            <button class="btn" type="submit">Simpan penyesuaian stok</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Pembatalan transaksi</h2>
+          <form data-api-form data-action="cancel_transaction">
+            <div class="form-grid">
+              <div class="field"><label for="cancel-table">Jenis transaksi</label><select id="cancel-table" name="tabel"><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option><option value="KAS">Kas</option></select></div>
+              <div class="field"><label for="cancel-transaction-id">ID transaksi</label><input id="cancel-transaction-id" name="id" autocomplete="off" required></div>
+              <div class="field"><label for="cancel-reason">Alasan pembatalan</label><input id="cancel-reason" name="alasan" maxlength="250" required></div>
+            </div>
+            <button class="btn btn-danger" type="submit">Batalkan transaksi</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Stok & riwayat terbaru</h2>
+          <div class="grid">
+            <article class="card metric"><span class="metric-label">Maggot segar</span><strong class="metric-value" id="stock-fresh">—</strong></article>
+            <article class="card metric"><span class="metric-label">Maggot kering</span><strong class="metric-value" id="stock-dry">—</strong></article>
+            <article class="card metric"><span class="metric-label">Lele</span><strong class="metric-value" id="stock-fish">—</strong></article>
+            <article class="card metric"><span class="metric-label">Pakan</span><strong class="metric-value" id="stock-feed">—</strong></article>
+          </div>
+          <div class="list" id="admin-recent-history"><div class="empty">Memuat riwayat…</div></div>
+        </article>
+      </section>
+    </div>
+  </main>
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi admin" hidden>
+    <div class="nav-inner">
+      <button class="nav-btn active" type="button" data-tab="kas"><span class="nav-icon" aria-hidden="true">💰</span>Kas</button>
+      <button class="nav-btn" type="button" data-tab="admin"><span class="nav-icon" aria-hidden="true">⚙️</span>Kelola & Laporan</button>
+    </div>
+  </nav>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

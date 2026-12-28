@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>Login Admin | Maggot & Lele</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-page="login" data-login-role="admin">
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Maggot & Lele</h1><p>Portal administrator</p></div></div>
+      <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+    </div>
+  </header>
+  <div class="offline-banner" data-offline-banner>Anda sedang offline. Form tetap aman di halaman ini.</div>
+  <main class="login-shell">
+    <article class="card">
+      <div class="text-center">
+        <img class="login-logo" src="./icons/icon-192.png" alt="">
+        <p class="admin-login-badge">KHUSUS ADMINISTRATOR</p>
+        <h2 class="page-title">Login Administrator</h2>
+        <p class="page-subtitle">Halaman ini hanya untuk pengelola sistem.</p>
+      </div>
+      <div id="login-message" aria-live="polite"></div>
+      <form id="login-form">
+        <div class="field"><label for="login-username">Nama pengguna admin</label><input id="login-username" name="username" autocomplete="username" required></div>
+        <div class="field"><label for="login-password">Kata sandi</label><div class="password-control"><input id="login-password" name="password" type="password" autocomplete="current-password" required><button class="password-toggle" type="button" data-toggle-password="login-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div>
+        <button class="btn" type="submit" style="width:100%">Masuk sebagai Admin</button>
+      </form>
+      <p class="hint text-center" style="margin-top:15px"><a href="./index.html">← Kembali ke pantauan publik</a></p>
+    </article>
+  </main>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

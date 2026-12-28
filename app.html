@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16a34a">
+  <meta name="description" content="Aplikasi pencatatan usaha budidaya maggot BSF dan lele Karang Taruna.">
+  <title>Aplikasi | Maggot & Lele</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-page="app">
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Maggot & Lele</h1><p id="user-greeting">Aplikasi pencatatan</p></div></div>
+      <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
+    </div>
+  </header>
+  <div class="offline-banner" data-offline-banner>Anda sedang offline. Form tidak dihapus; kirim kembali saat internet tersedia.</div>
+  <main class="page-shell">
+    <div id="app-message" aria-live="polite"></div>
+    <section id="change-password-panel" class="card" hidden>
+      <h2>Ganti kata sandi terlebih dahulu</h2>
+      <p class="page-subtitle">Untuk keamanan akun, buat kata sandi baru sebelum melanjutkan.</p>
+      <form data-api-form data-action="change_password">
+        <div class="form-grid">
+          <div class="field"><label for="current-password">Kata sandi saat ini</label><div class="password-control"><input id="current-password" name="old_password" type="password" autocomplete="current-password" required><button class="password-toggle" type="button" data-toggle-password="current-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div>
+          <div class="field"><label for="new-password">Kata sandi baru</label><div class="password-control"><input id="new-password" name="new_password" type="password" minlength="8" autocomplete="new-password" required><button class="password-toggle" type="button" data-toggle-password="new-password" aria-label="Lihat kata sandi" aria-pressed="false">👁️</button></div></div>
+        </div>
+        <button class="btn" type="submit">Simpan kata sandi baru</button>
+      </form>
+    </section>
+    <div id="app-content" hidden>
+      <section class="tabs" data-tab-panel="stok">
+        <h2 class="page-title">Ringkasan stok</h2><p class="page-subtitle">Pantau stok budidaya dan riwayat input Anda.</p>
+        <div class="grid">
+          <article class="card metric"><span class="metric-label">Maggot segar</span><strong class="metric-value" id="stock-fresh">—</strong><span class="metric-note">Stok tersedia</span></article>
+          <article class="card metric"><span class="metric-label">Maggot kering</span><strong class="metric-value" id="stock-dry">—</strong><span class="metric-note">Stok tersedia</span></article>
+          <article class="card metric"><span class="metric-label">Lele</span><strong class="metric-value" id="stock-fish">—</strong><span class="metric-note">Total ikan tersedia</span></article>
+          <article class="card metric"><span class="metric-label">Pakan</span><strong class="metric-value" id="stock-feed">—</strong><span class="metric-note">Stok pakan</span></article>
+        </div>
+        <article class="card"><h2>Notifikasi pengingat</h2><p class="page-subtitle">Pengingat mengikuti jadwal yang diatur admin. Izinkan notifikasi pada browser HP.</p><button class="btn btn-secondary" id="enable-notifications" type="button">Aktifkan Notifikasi HP</button><div class="hint" id="notification-status" style="margin-top:9px"></div></article>
+        <article class="card"><h2>Riwayat Input Saya</h2><div class="list" id="recent-history"><div class="empty">Memuat riwayat…</div></div></article>
+      </section>
+
+      <section class="tabs" data-tab-panel="maggot" hidden>
+        <h2 class="page-title">Kegiatan maggot</h2><p class="page-subtitle">Catat bahan, panen, proses, pakan, dan penjualan.</p>
+        <article class="card">
+          <h2>Input kegiatan</h2>
+          <form data-api-form data-action="record_maggot">
+            <div class="form-grid">
+              <div class="field"><label for="maggot-type">Jenis kegiatan</label><select id="maggot-type" name="jenis" required>
+                <option value="SAMPAH_MASUK">Sampah masuk</option><option value="TELUR_TETAS">Telur menetas</option><option value="PANEN_SEGAR">Panen segar</option><option value="PENGERINGAN">Pengeringan (segar → kering)</option><option value="PAKAN_LELE">Pakan lele</option>
+              </select></div>
+              <div class="field"><label for="maggot-quantity">Jumlah (kg)</label><input id="maggot-quantity" name="jumlah" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+              <div class="field" data-maggot-dry-quantity hidden><label for="maggot-dry-quantity">Hasil kering (kg)</label><input id="maggot-dry-quantity" name="jumlah_kering" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+              <div class="field full"><label for="maggot-notes">Catatan (opsional)</label><input id="maggot-notes" name="catatan" maxlength="250"></div>
+            </div>
+            <button class="btn" type="submit">Simpan kegiatan maggot</button>
+          </form>
+        </article>
+      </section>
+
+      <section class="tabs" data-tab-panel="lele" hidden>
+        <h2 class="page-title">Budidaya lele</h2><p class="page-subtitle">Catat kegiatan berdasarkan kolam aktif.</p>
+        <article class="card">
+          <h2>Input kegiatan kolam</h2>
+          <form data-api-form data-action="record_fish">
+            <div class="form-grid">
+              <div class="field"><label for="pond-select">Kolam aktif</label><select id="pond-select" name="kolam_id" required><option value="">Memuat daftar kolam…</option></select></div>
+              <div class="field"><label for="fish-type">Jenis kegiatan</label><select id="fish-type" name="jenis" required>
+                <option value="PAKAN">Pakan</option><option value="CEK_AIR">Pemeriksaan air</option><option value="KEMATIAN">Kematian</option><option value="PANEN">Panen</option>
+              </select></div>
+              <div class="field" data-fish-quantity><label id="fish-quantity-label" for="fish-quantity">Jumlah pakan (kg)</label><input id="fish-quantity" name="jumlah" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+              <div class="field" data-fish-feed-fields><label for="fish-feed-type">Jenis pakan</label><select id="fish-feed-type" name="jenis_pakan"><option value="PELET">Pelet</option><option value="MAGGOT_SEGAR">Maggot segar</option><option value="MAGGOT_KERING">Maggot kering</option></select></div>
+              <div class="field" data-fish-water-fields hidden><label for="fish-water-color">Warna air</label><input id="fish-water-color" name="air_warna" maxlength="80"></div>
+              <div class="field" data-fish-water-fields hidden><label for="fish-water-smell">Bau air</label><input id="fish-water-smell" name="air_bau" maxlength="80"></div>
+              <div class="field" data-fish-water-fields hidden><label for="fish-water-ph">pH air</label><input id="fish-water-ph" name="air_ph" type="number" min="0" max="14" step="0.1" inputmode="decimal"></div>
+              <div class="field" data-fish-harvest-count hidden><label for="fish-count">Jumlah lele dipanen (ekor, opsional)</label><input id="fish-count" name="jumlah_ekor" type="number" min="0" step="1" inputmode="numeric"></div>
+              <div class="field full"><label for="fish-notes">Catatan (opsional)</label><input id="fish-notes" name="catatan" maxlength="250"></div>
+            </div>
+            <button class="btn" type="submit">Simpan kegiatan lele</button>
+          </form>
+        </article>
+      </section>
+
+    </div>
+  </main>
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi utama" hidden>
+    <div class="nav-inner">
+      <button class="nav-btn active" type="button" data-tab="stok"><span class="nav-icon" aria-hidden="true">📦</span>Stok</button>
+      <button class="nav-btn" type="button" data-tab="maggot"><span class="nav-icon" aria-hidden="true">🌱</span>Maggot</button>
+      <button class="nav-btn" type="button" data-tab="lele"><span class="nav-icon" aria-hidden="true">🐟</span>Lele</button>
+    </div>
+  </nav>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

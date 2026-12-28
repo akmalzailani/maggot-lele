@@ -1,0 +1,1051 @@
+'use strict';
+
+(() => {
+  const config = window.APP_CONFIG || {};
+  const API_URL = config.apiUrl;
+  const TOKEN_KEY = 'ml_token';
+  const USER_KEY = 'ml_user';
+  const LOCK_PREFIX = 'ml_login_lock_';
+  let deferredInstallPrompt = null;
+  let currentUser = null;
+  let reminderTimes = [];
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+  }
+
+  async function loadUsers() {
+    if (!currentUser || currentUser.role !== 'admin' || document.body.dataset.page !== 'admin') return;
+    const container = document.getElementById('user-list');
+    if (!container) return;
+    try {
+      const response = await apiPost('manage_users', localStorage.getItem(TOKEN_KEY), { sub_action: 'list' });
+      const users = arrayFrom(payloadOf(response), ['users']);
+      if (!users.length) {
+        container.innerHTML = '<div class="empty">Belum ada akun pengguna.</div>';
+        return;
+      }
+      container.innerHTML = users.map(user => {
+        const active = user.aktif === 'YA';
+        return `<div class="list-row"><div><strong>${esc(user.nama_lengkap || user.username)}</strong><small>${esc(user.username)} · ${esc(user.role)} · ${active ? 'Aktif' : 'Nonaktif'}</small></div><button class="btn btn-small ${active ? 'btn-outline' : 'btn-secondary'}" type="button" data-toggle-user="${esc(user.user_id)}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button></div>`;
+      }).join('');
+      container.querySelectorAll('[data-toggle-user]').forEach(button => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await apiPost('manage_users', localStorage.getItem(TOKEN_KEY), {
+            sub_action: 'toggle_aktif', user_id: button.dataset.toggleUser
+          });
+          await loadUsers();
+          setMessage(document.getElementById('app-message'), 'Status akun berhasil diperbarui.', 'success');
+        } catch (error) {
+          setMessage(document.getElementById('app-message'), `Status akun tidak dapat diperbarui: ${error.message}`, 'error');
+          button.disabled = false;
+        }
+      }));
+    } catch (error) {
+      container.innerHTML = `<div class="notice error">${esc(`Daftar pengguna tidak dapat dimuat: ${error.message}`)}</div>`;
+    }
+  }
+
+  function setMessage(target, text, type) {
+    if (!target) return;
+    target.innerHTML = text ? `<div class="notice ${esc(type || 'info')}" role="status">${esc(text)}</div>` : '';
+  }
+
+  function startClock() {
+    const clockElements = document.querySelectorAll('[data-clock]');
+    if (!clockElements.length) return;
+    const formatter = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    });
+    const dateFormatter = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta', weekday: 'short', day: 'numeric', month: 'short'
+    });
+    const tick = () => {
+      const now = new Date();
+      clockElements.forEach(element => {
+        element.innerHTML = `${esc(formatter.format(now))}<span>${esc(dateFormatter.format(now))} · WIB</span>`;
+      });
+    };
+    tick();
+    window.setInterval(tick, 1000);
+  }
+
+  function updateConnectivity() {
+    document.querySelectorAll('[data-offline-banner]').forEach(element => {
+      element.classList.toggle('visible', !navigator.onLine);
+    });
+  }
+
+  async function apiGet(action, data) {
+    if (!API_URL) throw new Error('URL API belum dikonfigurasi.');
+    const params = new URLSearchParams({ action });
+    Object.entries(data || {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+    });
+    const response = await fetch(`${API_URL}?${params.toString()}`, { method: 'GET', cache: 'no-store' });
+    if (!response.ok) throw new Error(`Server mengembalikan status ${response.status}.`);
+    return parseApiResponse(await response.text());
+  }
+
+  async function apiPost(action, token, data) {
+    if (!API_URL) throw new Error('URL API belum dikonfigurasi.');
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, token: token || '', data: data || {} })
+    });
+    if (!response.ok) throw new Error(`Server mengembalikan status ${response.status}.`);
+    return parseApiResponse(await response.text());
+  }
+
+  function parseApiResponse(raw) {
+    let result;
+    try {
+      result = JSON.parse(raw);
+    } catch (error) {
+      throw new Error('Respons server tidak dapat dibaca. Coba lagi beberapa saat.');
+    }
+    if (!result || typeof result !== 'object') throw new Error('Respons server tidak valid.');
+    if (result.success === false || result.ok === false || result.status === 'error') {
+      const error = new Error(result.message || result.error || 'Permintaan tidak berhasil.');
+      error.code = result.code || '';
+      error.retryAfterSec = Number(result.retry_after_sec) || 0;
+      throw error;
+    }
+    return result;
+  }
+
+  function payloadOf(response) {
+    return response && response.data !== undefined ? response.data : response;
+  }
+
+  function firstValue(objects, keys, fallback) {
+    for (const object of objects) {
+      if (!object || typeof object !== 'object') continue;
+      for (const key of keys) {
+        if (object[key] !== undefined && object[key] !== null) return object[key];
+      }
+    }
+    return fallback;
+  }
+
+  function formatNumber(value, unit) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(number)}${unit ? ` ${unit}` : ''}`;
+  }
+
+  function formatCurrency(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '—';
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(number);
+  }
+
+  function formatDate(value) {
+    if (!value) return 'Tanggal tidak tersedia';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    }).format(parsed);
+  }
+
+  function arrayFrom(value, keys) {
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') {
+      for (const key of keys) if (Array.isArray(value[key])) return value[key];
+    }
+    return [];
+  }
+
+  async function loadPublicSummary() {
+    const message = document.getElementById('public-message');
+    try {
+      const response = await apiGet('public_summary');
+      const data = payloadOf(response);
+      const stockRows = arrayFrom(data, ['stok']);
+      const stockValue = item => {
+        const row = stockRows.find(entry => entry.item === item);
+        return row ? row.qty : null;
+      };
+      const fresh = stockValue('MAGGOT_SEGAR');
+      const dry = stockValue('MAGGOT_KERING');
+      const fishByPond = data.lele_hidup_per_kolam || {};
+      const fish = Object.values(fishByPond).reduce((total, count) => total + Number(count || 0), 0);
+      const feed = stockValue('PELET');
+      const stockItems = stockRows.filter(row => row.min > 0);
+      document.getElementById('public-maggot-fresh').textContent = formatNumber(fresh, 'kg');
+      document.getElementById('public-maggot-dry').textContent = formatNumber(dry, 'kg');
+      document.getElementById('public-fish-stock').textContent = formatNumber(fish, 'ekor');
+      const low = stockItems.filter(item => item.menipis === true);
+      const alert = document.getElementById('public-stock-alert');
+      alert.textContent = low.length ? `${low.length} stok menipis` : 'Stok aman';
+      alert.classList.toggle('badge-low', low.length > 0);
+      const financeAllowed = data.tampilkan_keuangan === true || data.tampilkan_keuangan === 'YA';
+      if (financeAllowed && data.keuangan) {
+        document.getElementById('public-finance').hidden = false;
+        document.getElementById('public-sales').textContent = formatCurrency(data.keuangan.total_penjualan);
+        document.getElementById('public-cash').textContent = formatCurrency(data.keuangan.saldo_kas);
+      }
+      setMessage(message, '', '');
+    } catch (error) {
+      ['public-maggot-fresh', 'public-maggot-dry', 'public-fish-stock'].forEach(id => {
+        document.getElementById(id).textContent = '—';
+      });
+      document.getElementById('public-stock-alert').textContent = 'Tidak tersedia';
+      setMessage(message, `Ringkasan belum dapat dimuat: ${error.message}`, 'warning');
+    }
+  }
+
+  function initInstallButton() {
+    const button = document.querySelector('[data-install-app]');
+    if (!button) return;
+    const help = document.getElementById('install-help');
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      button.disabled = false;
+    });
+    if (!('onbeforeinstallprompt' in window)) {
+      help.textContent = 'Jika tombol tidak membuka pemasangan, gunakan menu browser lalu pilih “Tambahkan ke layar utama”.';
+    }
+    button.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) {
+        help.textContent = 'Buka menu browser dan pilih “Tambahkan ke layar utama” untuk memasang aplikasi.';
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      help.textContent = 'Terima kasih sudah memasang aplikasi.';
+    });
+  }
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('./sw.js').catch(error => {
+        console.error('Service Worker gagal didaftarkan:', error);
+      });
+    }
+  }
+
+  function initPasswordToggles() {
+    document.querySelectorAll('[data-toggle-password]').forEach(button => {
+      button.addEventListener('click', () => {
+        const input = document.getElementById(button.dataset.togglePassword);
+        if (!input) return;
+        const visible = input.type === 'password';
+        input.type = visible ? 'text' : 'password';
+        button.textContent = visible ? '🙈' : '👁️';
+        button.setAttribute('aria-label', visible ? 'Sembunyikan kata sandi' : 'Lihat kata sandi');
+        button.setAttribute('aria-pressed', String(visible));
+      });
+    });
+  }
+
+  function normalizeRole(role) {
+    return String(role || '').trim().toLowerCase();
+  }
+
+  function loginPathForRole(role) {
+    return normalizeRole(role) === 'admin' ? './login-admin.html' : './login.html';
+  }
+
+  async function initLoginPage() {
+    const form = document.getElementById('login-form');
+    const loginRole = normalizeRole(document.body.dataset.loginRole);
+    if (!form || !['admin', 'petugas'].includes(loginRole)) {
+      setMessage(document.getElementById('login-message'), 'Peran halaman login tidak valid.', 'error');
+      return;
+    }
+    form.addEventListener('submit', event => handleLogin(event, loginRole));
+    const username = form.elements.namedItem('username');
+    username.addEventListener('input', () => updateLoginLockout(username.value));
+    updateLoginLockout(username.value);
+    const expired = new URLSearchParams(location.search).get('expired');
+    if (expired) setMessage(document.getElementById('login-message'), expired, 'warning');
+  }
+
+  function lockKey(username) {
+    return `${LOCK_PREFIX}${String(username || '').trim().toLowerCase()}`;
+  }
+
+  function updateLoginLockout(username, durationSec) {
+    const form = document.getElementById('login-form');
+    if (!form) return;
+    const button = form.querySelector('button[type="submit"]');
+    const message = document.getElementById('login-message');
+    const key = lockKey(username);
+    if (durationSec) localStorage.setItem(key, String(Date.now() + durationSec * 1000));
+    const timerId = Number(form.dataset.lockTimer || 0);
+    if (timerId) window.clearInterval(timerId);
+    const tick = () => {
+      const until = Number(localStorage.getItem(key) || 0);
+      const remaining = Math.ceil((until - Date.now()) / 1000);
+      if (remaining > 0) {
+        button.disabled = true;
+        const minutes = Math.floor(remaining / 60);
+        const seconds = remaining % 60;
+        setMessage(message, `Terkunci, coba lagi dalam ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.`, 'error');
+        return true;
+      }
+      localStorage.removeItem(key);
+      button.disabled = false;
+      if (message && message.textContent.includes('Terkunci')) setMessage(message, '', '');
+      return false;
+    };
+    if (tick()) form.dataset.lockTimer = String(window.setInterval(() => {
+      if (!tick()) {
+        window.clearInterval(Number(form.dataset.lockTimer));
+        form.dataset.lockTimer = '';
+      }
+    }, 1000));
+  }
+
+  async function handleLogin(event, loginRole) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const message = document.getElementById('login-message');
+    const values = Object.fromEntries(new FormData(form).entries());
+    if (Number(localStorage.getItem(lockKey(values.username)) || 0) > Date.now()) {
+      updateLoginLockout(values.username);
+      return;
+    }
+    button.disabled = true;
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    setMessage(message, 'Sedang memeriksa akun…', 'info');
+    try {
+      const result = await apiPost('login', '', values);
+      const data = payloadOf(result);
+      const user = data.user || data.pengguna || result.user || result.pengguna || data;
+      const role = normalizeRole(user.role || user.peran);
+      const token = firstValue([data, result], ['token', 'ml_token'], '');
+      if (role !== loginRole) {
+        if (loginRole === 'petugas' && role === 'admin') {
+          throw new Error('Akun ini adalah Admin. Silakan masuk melalui halaman Login Admin.');
+        }
+        if (loginRole === 'admin') {
+          try {
+            await apiPost('logout', token, {});
+          } catch (logoutError) {
+            console.error('Logout setelah role login tidak sesuai gagal:', logoutError);
+          }
+          throw new Error('Akses ditolak! Halaman ini khusus Admin.');
+        }
+        throw new Error('Peran akun tidak sesuai dengan halaman login ini.');
+      }
+      if (!token) throw new Error('Token login tidak ditemukan pada respons server.');
+      localStorage.setItem(TOKEN_KEY, String(token));
+      localStorage.setItem(USER_KEY, JSON.stringify({
+        username: user.username || values.username,
+        role,
+        loginRole,
+        wajib_ganti_pw: user.wajib_ganti_pw === true || user.wajib_ganti_pw === 'true'
+      }));
+      localStorage.removeItem(lockKey(values.username));
+      location.href = loginRole === 'admin' ? './admin.html' : './app.html';
+    } catch (error) {
+      if (error.code === 'LOCKED') {
+        updateLoginLockout(values.username, Math.max(1, error.retryAfterSec || 15 * 60));
+      } else {
+        setMessage(message, error.message, 'error');
+        button.disabled = false;
+      }
+    }
+  }
+
+  async function checkSession() {
+    const pageRole = document.body.dataset.page === 'admin' ? 'admin' : 'petugas';
+    const loginPath = loginPathForRole(pageRole);
+    const token = localStorage.getItem(TOKEN_KEY);
+    let savedUser = {};
+    try {
+      savedUser = JSON.parse(localStorage.getItem(USER_KEY) || '{}');
+    } catch (error) {
+      localStorage.removeItem(USER_KEY);
+    }
+    const expectedRole = pageRole;
+    if (!token) {
+      location.replace(loginPath);
+      return;
+    }
+    try {
+      const response = await apiPost('check_session', token, {});
+      const data = payloadOf(response);
+      if (response.authenticated === false || data.authenticated === false || response.valid === false || data.valid === false || response.success === false || data.success === false) {
+        throw new Error('Sesi sudah berakhir. Silakan masuk kembali.');
+      }
+      currentUser = data.user || data.pengguna || response.user || response.pengguna || data;
+      if (!currentUser.role && !currentUser.peran) {
+        currentUser.role = savedUser.role || 'petugas';
+        currentUser.wajib_ganti_pw = currentUser.wajib_ganti_pw || savedUser.wajib_ganti_pw;
+      }
+      currentUser.role = currentUser.role || currentUser.peran || 'petugas';
+      currentUser.role = normalizeRole(currentUser.role);
+      if (!['admin', 'petugas'].includes(currentUser.role)) {
+        throw new Error('Peran akun tidak valid. Silakan masuk kembali.');
+      }
+      if (currentUser.role !== expectedRole) {
+        try {
+          await apiPost('logout', token, {});
+        } catch (logoutError) {
+          console.error('Logout sesi dengan role yang tidak sesuai gagal:', logoutError);
+        }
+        throw new Error('Peran akun tidak sesuai dengan sesi yang tersimpan. Silakan masuk kembali.');
+      }
+      currentUser.wajib_ganti_pw = currentUser.wajib_ganti_pw === true || currentUser.wajib_ganti_pw === 'true';
+      currentUser.loginRole = currentUser.role;
+      localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
+      const isAdmin = currentUser.role === 'admin';
+      document.getElementById('user-greeting').textContent = `${currentUser.username || currentUser.nama || 'Pengguna'} · ${isAdmin ? 'Admin' : 'Petugas'}`;
+      document.getElementById('bottom-nav').hidden = currentUser.wajib_ganti_pw;
+      document.getElementById('app-content').hidden = false;
+      if (currentUser.wajib_ganti_pw) {
+        document.getElementById('change-password-panel').hidden = false;
+        document.getElementById('app-content').hidden = true;
+      } else {
+        initTabs();
+        await loadDashboard();
+        if (document.body.dataset.page === 'admin') {
+          loadCash();
+          loadSettings();
+          loadUsers();
+        }
+      }
+    } catch (error) {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      location.replace(`${loginPath}?expired=${encodeURIComponent(error.message)}`);
+    }
+  }
+
+  function initTabs() {
+    const buttons = document.querySelectorAll('[data-tab]');
+    buttons.forEach(button => button.addEventListener('click', () => {
+      const tab = button.dataset.tab;
+      document.querySelectorAll('[data-tab-panel]').forEach(panel => {
+        panel.hidden = panel.dataset.tabPanel !== tab;
+      });
+      buttons.forEach(item => item.classList.toggle('active', item === button));
+      if (tab === 'kas') loadCash();
+      if (tab === 'admin') {
+        loadSettings();
+        loadUsers();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }));
+  }
+
+  async function loadDashboard() {
+    try {
+      const result = await apiPost('get_stok', localStorage.getItem(TOKEN_KEY), {});
+      const data = payloadOf(result);
+      const stockRows = arrayFrom(data, ['stok']);
+      const stockQty = item => {
+        const row = stockRows.find(entry => entry.item === item);
+        return row ? row.qty : null;
+      };
+      const fishByPond = data.lele_hidup_per_kolam || {};
+      const metrics = {
+        'stock-fresh': formatNumber(stockQty('MAGGOT_SEGAR'), 'kg'),
+        'stock-dry': formatNumber(stockQty('MAGGOT_KERING'), 'kg'),
+        'stock-fish': formatNumber(Object.values(fishByPond).reduce((total, count) => total + Number(count || 0), 0), 'ekor'),
+        'stock-feed': formatNumber(stockQty('PELET'), 'kg')
+      };
+      Object.entries(metrics).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+      });
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Ringkasan tidak dapat dimuat: ${error.message}`, 'warning');
+      renderHistory([], document.getElementById('recent-history'));
+    }
+    try {
+      const response = await apiPost('list_riwayat_saya', localStorage.getItem(TOKEN_KEY), { limit: 12 });
+      const histories = arrayFrom(payloadOf(response), ['riwayat']);
+      renderHistory(histories, document.getElementById('recent-history'));
+      renderHistory(histories, document.getElementById('admin-recent-history'));
+    } catch (error) {
+      renderHistory([], document.getElementById('recent-history'));
+      renderHistory([], document.getElementById('admin-recent-history'));
+      setMessage(document.getElementById('app-message'), `Riwayat input tidak dapat dimuat: ${error.message}`, 'warning');
+    }
+    try {
+      const result = await apiPost('list_kolam', localStorage.getItem(TOKEN_KEY), { hanya_aktif: true });
+      renderPonds(arrayFrom(payloadOf(result), ['kolam', 'ponds', 'items']));
+    } catch (error) {
+      const select = document.getElementById('pond-select');
+      if (select) select.innerHTML = '<option value="">Daftar kolam tidak dapat dimuat</option>';
+      setMessage(document.getElementById('app-message'), `Daftar kolam tidak dapat dimuat: ${error.message}`, 'warning');
+    }
+  }
+
+  function renderPonds(ponds) {
+    const active = ponds.filter(pond => {
+      const status = String(pond.status || pond.status_kolam || 'AKTIF').toUpperCase();
+      return status === 'AKTIF' || status === 'ACTIVE' || status === 'TRUE';
+    });
+    const options = active.length
+      ? `<option value="">Pilih kolam</option>${active.map(pond => {
+        const id = pond.kolam_id || pond.id || pond.pond_id || pond.nama;
+        const name = pond.nama_kolam || pond.nama || pond.name || `Kolam ${id}`;
+        return `<option value="${esc(id)}">${esc(name)}</option>`;
+      }).join('')}`
+      : '<option value="">Belum ada kolam aktif</option>';
+    document.querySelectorAll('#pond-select, [data-adjust-pond] select').forEach(select => {
+      select.innerHTML = options;
+    });
+  }
+
+  function renderHistory(items, element) {
+    if (!element) return;
+    if (!items.length) {
+      element.innerHTML = '<div class="empty">Belum ada riwayat terbaru.</div>';
+      return;
+    }
+    element.innerHTML = items.map(item => {
+      const label = item.jenis || item.aktivitas || item.action || item.keterangan || item.tabel || 'Kegiatan';
+      const amount = item.ringkasan || (item.jumlah !== undefined ? `${formatNumber(item.jumlah, item.satuan || '')}` : item.trx_id || '');
+      const date = formatDate(item.tanggal || item.timestamp || item.created_at);
+      const status = String(item.status || 'AKTIF').toUpperCase();
+      const badgeClass = status === 'BATAL' ? 'badge-cancelled' : 'badge-active';
+      return `<div class="list-row"><div><strong>${esc(label)}</strong><small>${esc(date)}${item.trx_id ? ` · ${esc(item.trx_id)}` : ''}</small><span class="badge ${badgeClass}">${esc(status)}</span></div><div class="row-value">${esc(amount)}</div></div>`;
+    }).join('');
+  }
+
+  function newTransactionId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    return `trx-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  function formValues(form) {
+    const values = {};
+    new FormData(form).forEach((value, key) => {
+      if (Object.prototype.hasOwnProperty.call(values, key)) {
+        values[key] = Array.isArray(values[key]) ? values[key].concat(value) : [values[key], value];
+      } else values[key] = value;
+    });
+    form.querySelectorAll('input[type="checkbox"][name]').forEach(input => {
+      values[input.name] = input.checked;
+    });
+    return values;
+  }
+
+  function prepareApiSubmission(action, values) {
+    const data = Object.assign({}, values);
+    const routes = {
+      record_maggot: 'input_maggot',
+      record_fish: 'input_lele',
+      record_cash: 'input_kas',
+      create_pond: 'manage_kolam',
+      update_settings: 'save_settings',
+      create_user: 'manage_users',
+      adjust_stock: 'adjust_stok',
+      cancel_transaction: 'batal_transaksi'
+    };
+
+    if (action === 'record_maggot') {
+      data.jumlah_hasil = data.jumlah_kering || 0;
+      data.harga_total = data.nominal || 0;
+      data.sumber_atau_pembeli = data.pembeli || '';
+      data.keterangan = data.catatan || '';
+      delete data.jumlah_kering;
+      delete data.nominal;
+      delete data.pembeli;
+      delete data.catatan;
+    } else if (action === 'record_fish') {
+      const type = String(data.jenis || '').toUpperCase();
+      data.keterangan = data.catatan || '';
+      if (type === 'PAKAN') {
+        data.jenis_pakan = data.jenis_pakan || 'PELET';
+        data.jumlah_kg = data.jumlah || 0;
+      } else if (type === 'KEMATIAN') {
+        data.jumlah_ekor = data.jumlah || 0;
+      } else if (type === 'PANEN' || type === 'PENJUALAN') {
+        data.jumlah_kg = data.jumlah || 0;
+        if (type === 'PENJUALAN') {
+          data.harga_total = data.nominal || 0;
+          data.sebab_atau_pembeli = data.pembeli || '';
+        }
+      } else if (type === 'CEK_AIR') {
+        data.air_warna = data.air_warna || '';
+        data.air_bau = data.air_bau || '';
+        data.air_ph = data.air_ph || '';
+      }
+      delete data.jumlah;
+      delete data.satuan;
+      delete data.nominal;
+      delete data.catatan;
+      delete data.pembeli;
+    } else if (action === 'record_cash') {
+      const selected = String(data.jenis || 'KELUAR');
+      const purchase = ['PEMBELIAN_PAKAN', 'PEMBELIAN_BIBIT', 'PEMBELIAN_TELUR'].includes(selected);
+      data.jenis = selected === 'MASUK' ? 'MASUK' : 'KELUAR';
+      data.kategori = purchase ? selected : (data.kategori || 'OPERASIONAL');
+      data.qty_beli = data.jumlah_dibeli || 0;
+      data.keterangan = data.keterangan || '';
+      if (purchase) {
+        data.unit = selected === 'PEMBELIAN_TELUR' ? 'MAGGOT' : 'LELE';
+      }
+      delete data.jumlah_dibeli;
+    } else if (action === 'create_pond') {
+      data.sub_action = 'add';
+      data.nama_kolam = data.nama_kolam || data.nama || '';
+      data.jumlah_bibit_awal = data.jumlah_bibit_awal || 0;
+      data.catatan = data.catatan || '';
+      delete data.nama;
+      delete data.kapasitas;
+      delete data.keterangan;
+    } else if (action === 'create_user') {
+      data.sub_action = 'add';
+      data.nama_lengkap = data.nama_lengkap || data.username || '';
+    } else if (action === 'update_settings') {
+      const times = Array.isArray(data.jadwal_notifikasi) ? data.jadwal_notifikasi : [];
+      return {
+        action: routes[action],
+        data: {
+          settings: {
+            tampilkan_keuangan_publik: data.tampilkan_keuangan_publik ? 'YA' : 'TIDAK',
+            jadwal_notif_aktif: times.length ? 'YA' : 'TIDAK',
+            jadwal_notif_jam: times.join(',')
+          }
+        }
+      };
+    } else if (action === 'adjust_stock') {
+      data.arah = data.arah || 'MASUK';
+    } else if (action === 'cancel_transaction') {
+      data.id = data.id || data.trx_id || '';
+    }
+
+    if (['record_maggot', 'record_fish', 'record_cash'].includes(action) && !data.trx_id) {
+      data.trx_id = newTransactionId();
+    }
+    return { action: routes[action] || action, data };
+  }
+
+  async function submitApiForm(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const formAction = form.dataset.action;
+    const values = formValues(form);
+    const submission = prepareApiSubmission(formAction, values);
+    if (formAction === 'record_fish' && !values.kolam_id) {
+      setMessage(document.getElementById('app-message'), 'Pilih kolam aktif terlebih dahulu.', 'warning');
+      return;
+    }
+    if (formAction === 'adjust_stock' && values.item === 'LELE_HIDUP' && !values.kolam_id) {
+      setMessage(document.getElementById('app-message'), 'Pilih kolam untuk menyesuaikan stok lele hidup.', 'warning');
+      return;
+    }
+    if (formAction === 'cancel_transaction' && !window.confirm('Batalkan transaksi ini? Tindakan ini akan mengubah status transaksi dan mutasi terkait.')) return;
+    if (!navigator.onLine) {
+      setMessage(document.getElementById('app-message'), 'Belum ada koneksi. Data form tetap terisi; kirim kembali saat online.', 'warning');
+      return;
+    }
+    button.disabled = true;
+    const message = document.getElementById('app-message');
+    setMessage(message, 'Menyimpan data…', 'info');
+    try {
+      await apiPost(submission.action, localStorage.getItem(TOKEN_KEY), submission.data);
+      form.reset();
+      updateConditionalFields();
+      setMessage(message, 'Data berhasil disimpan.', 'success');
+      if (formAction === 'record_cash') loadCash();
+      if (formAction === 'create_pond' || formAction === 'adjust_stock' || formAction === 'cancel_transaction') loadDashboard();
+      if (formAction === 'update_settings') loadSettings();
+      if (formAction === 'record_maggot' || formAction === 'record_fish') loadDashboard();
+      if (formAction === 'create_user') {
+        const role = document.getElementById('new-user-role');
+        if (role) role.value = 'petugas';
+        loadUsers();
+      }
+    } catch (error) {
+      setMessage(message, `Data belum tersimpan: ${error.message}. Form tetap terisi agar bisa dicoba kembali.`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function setVisible(container, visible, input, required) {
+    if (!container) return;
+    container.hidden = !visible;
+    if (input) {
+      input.disabled = !visible;
+      input.required = Boolean(visible && required);
+    }
+  }
+
+  function updateConditionalFields() {
+    const maggotType = document.getElementById('maggot-type');
+    if (maggotType) {
+      const type = maggotType.value;
+      setVisible(document.querySelector('[data-maggot-dry-quantity]'), type === 'PENGERINGAN', document.getElementById('maggot-dry-quantity'), true);
+      const isSale = type === 'PENJUALAN_SEGAR' || type === 'PENJUALAN_KERING';
+      setVisible(document.querySelector('[data-maggot-sale-fields]'), isSale, document.getElementById('maggot-sale-price'), true);
+      const quantityLabel = document.querySelector('label[for="maggot-quantity"]');
+      if (quantityLabel) quantityLabel.textContent = type === 'TELUR_TETAS' ? 'Jumlah (gram)' : 'Jumlah (kg)';
+    }
+    const fishType = document.getElementById('fish-type');
+    if (fishType) {
+      const type = fishType.value;
+      const amount = document.getElementById('fish-quantity');
+      const amountLabel = document.getElementById('fish-quantity-label');
+      const needsAmount = type !== 'CEK_AIR';
+      setVisible(document.querySelector('[data-fish-quantity]'), needsAmount, amount, needsAmount);
+      if (amountLabel) {
+        const labels = { PAKAN: 'Jumlah pakan (kg)', KEMATIAN: 'Jumlah ikan mati (ekor)', PANEN: 'Berat panen (kg)', PENJUALAN: 'Berat penjualan (kg)' };
+        amountLabel.textContent = labels[type] || 'Jumlah';
+      }
+      const feedType = document.getElementById('fish-feed-type');
+      setVisible(document.querySelector('[data-fish-feed-fields]'), type === 'PAKAN', feedType, type === 'PAKAN');
+      document.querySelectorAll('[data-fish-water-fields]').forEach(field => {
+        const hidden = type !== 'CEK_AIR';
+        field.hidden = hidden;
+        field.querySelectorAll('input').forEach(input => { input.disabled = hidden; });
+      });
+      document.querySelectorAll('[data-fish-harvest-count]').forEach(field => {
+        const hidden = type !== 'PANEN';
+        field.hidden = hidden;
+        field.querySelectorAll('input').forEach(input => { input.disabled = hidden; });
+      });
+      const sale = document.querySelector('[data-fish-sale-fields]');
+      if (sale) setVisible(sale, type === 'PENJUALAN', document.getElementById('fish-sale-price'), type === 'PENJUALAN');
+    }
+    const cashType = document.getElementById('cash-type');
+    if (cashType) {
+      const visible = ['PEMBELIAN_PAKAN', 'PEMBELIAN_BIBIT', 'PEMBELIAN_TELUR'].includes(cashType.value);
+      setVisible(document.querySelector('[data-cash-quantity]'), visible, document.getElementById('cash-quantity'), visible);
+    }
+    const stockType = document.getElementById('adjust-stock-type');
+    if (stockType) {
+      const needsPond = stockType.value === 'LELE_HIDUP';
+      setVisible(document.querySelector('[data-adjust-pond]'), needsPond, document.getElementById('adjust-pond-select'), needsPond);
+    }
+    const period = document.getElementById('report-period');
+    if (period) {
+      const value = period.value;
+      document.querySelector('[data-report-date]').hidden = !['harian', 'mingguan'].includes(value);
+      document.querySelector('[data-report-month]').hidden = value !== 'bulanan';
+      document.querySelector('[data-report-year]').hidden = value !== 'tahunan';
+      document.querySelector('[data-report-from]').hidden = value !== 'rentang';
+      document.querySelector('[data-report-to]').hidden = value !== 'rentang';
+    }
+  }
+
+  async function loadCash() {
+    if (!currentUser || currentUser.role !== 'admin' || document.body.dataset.page !== 'admin') return;
+    try {
+      const response = await apiPost('list_kas', localStorage.getItem(TOKEN_KEY), { limit: 20 });
+      const data = payloadOf(response);
+      const balance = document.getElementById('cash-balance');
+      if (balance) balance.textContent = formatCurrency(data.saldo);
+      renderCashHistory(arrayFrom(data, ['kas']), document.getElementById('cash-history'));
+    } catch (error) {
+      const balance = document.getElementById('cash-balance');
+      if (balance) balance.textContent = 'Tidak tersedia';
+      renderCashHistory([], document.getElementById('cash-history'));
+      setMessage(document.getElementById('app-message'), `Data kas tidak dapat dimuat: ${error.message}`, 'warning');
+    }
+  }
+
+  function renderCashHistory(items, element) {
+    if (!element) return;
+    if (!items.length) {
+      element.innerHTML = '<div class="empty">Belum ada transaksi kas.</div>';
+      return;
+    }
+    element.innerHTML = items.map(item => {
+      const status = String(item.status || 'AKTIF').toUpperCase();
+      const badge = status === 'BATAL' ? 'badge-cancelled' : 'badge-active';
+      return `<div class="list-row"><div><strong>${esc(item.kategori || item.jenis || 'Transaksi kas')}</strong><small>${esc(item.tanggal || '')} · ${esc(item.keterangan || '')} · ${esc(item.kas_id || '')}</small><span class="badge ${badge}">${esc(status)}</span></div><div class="row-value">${esc(formatCurrency(item.nominal))}</div></div>`;
+    }).join('');
+  }
+
+  function setReminderTimes(value) {
+    const values = Array.isArray(value) ? value : String(value).split(/[,\s;]+/);
+    reminderTimes = values.map(item => String(item).trim()).filter(item => /^([01]\d|2[0-3]):[0-5]\d$/.test(item));
+    const input = document.getElementById('reminder-times');
+    if (input) input.value = reminderTimes.join(', ');
+    scheduleNotifications();
+  }
+
+  async function loadSettings() {
+    if (!currentUser || currentUser.role !== 'admin' || document.body.dataset.page !== 'admin') return;
+    try {
+      const response = await apiPost('get_settings', localStorage.getItem(TOKEN_KEY), {});
+      const data = response.settings || payloadOf(response);
+      const financeSetting = document.getElementById('public-finance-setting');
+      if (financeSetting) financeSetting.checked = data.tampilkan_keuangan_publik === 'YA';
+      const schedule = data.jadwal_notif_jam || '';
+      setReminderTimes(schedule);
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Pengaturan belum dapat dimuat: ${error.message}`, 'warning');
+    }
+  }
+
+  function wibTimeParts(date) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).formatToParts(date);
+    return Object.fromEntries(parts.map(part => [part.type, part.value]));
+  }
+
+  function scheduleNotifications() {
+    if (!reminderTimes.length || !('Notification' in window)) return;
+    window.clearInterval(window.__mlReminderTimer);
+    window.__mlReminderTimer = window.setInterval(async () => {
+      if (Notification.permission !== 'granted') return;
+      const now = new Date();
+      const parts = wibTimeParts(now);
+      const currentTime = `${parts.hour}:${parts.minute}`;
+      if (!reminderTimes.includes(currentTime)) return;
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+      const sentKey = `ml_reminder_${day}_${currentTime}`;
+      if (localStorage.getItem(sentKey)) return;
+      localStorage.setItem(sentKey, '1');
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        if (registration.active) {
+          registration.active.postMessage({ type: 'SHOW_REMINDER', message: 'Saatnya mencatat kegiatan usaha budidaya hari ini.' });
+        } else {
+          await registration.showNotification('Maggot & Lele', { body: 'Saatnya mencatat kegiatan usaha budidaya hari ini.', icon: './icons/icon-192.png' });
+        }
+      } catch (error) {
+        console.error('Pengingat tidak dapat ditampilkan:', error);
+      }
+    }, 15000);
+  }
+
+  async function enableNotifications() {
+    const status = document.getElementById('notification-status');
+    if (!('Notification' in window)) {
+      status.textContent = 'Browser ini belum mendukung notifikasi.';
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      status.textContent = permission === 'granted'
+        ? (reminderTimes.length ? `Notifikasi aktif. Jadwal WIB: ${reminderTimes.join(', ')}.` : 'Notifikasi aktif. Admin belum mengatur jadwal pengingat.')
+        : 'Izin notifikasi belum diberikan. Ubah izin melalui pengaturan browser.';
+      if (permission === 'granted') scheduleNotifications();
+    } catch (error) {
+      status.textContent = `Notifikasi tidak dapat diaktifkan: ${error.message}`;
+    }
+  }
+
+  function defaultReportValues() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    const dateInput = document.getElementById('report-date');
+    if (dateInput) dateInput.value = parts;
+    const monthInput = document.getElementById('report-month');
+    if (monthInput) monthInput.value = parts.slice(0, 7);
+    const yearInput = document.getElementById('report-year');
+    if (yearInput) yearInput.value = parts.slice(0, 4);
+    const from = document.getElementById('report-from');
+    const to = document.getElementById('report-to');
+    if (from) from.value = parts;
+    if (to) to.value = parts;
+  }
+
+  async function loadReport(event) {
+    if (event) event.preventDefault();
+    const form = document.getElementById('report-form');
+    const values = reportQueryData(formValues(form));
+    setMessage(document.getElementById('app-message'), 'Memuat laporan…', 'info');
+    try {
+      const response = await apiPost('get_laporan', localStorage.getItem(TOKEN_KEY), values);
+      const data = payloadOf(response);
+      renderReport(data);
+      setMessage(document.getElementById('app-message'), 'Laporan berhasil dimuat.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Laporan tidak dapat dimuat: ${error.message}`, 'error');
+    }
+  }
+
+  function reportQueryData(values) {
+    const data = { mode: values.periode || 'bulanan', unit: values.unit || 'SEMUA' };
+    if (data.mode === 'rentang') {
+      data.start = values.dari || '';
+      data.end = values.sampai || '';
+    } else if (data.mode === 'bulanan') {
+      data.tanggal = values.bulan ? `${values.bulan}-01` : values.tanggal;
+    } else if (data.mode === 'tahunan') {
+      data.tanggal = values.tahun ? `${values.tahun}-01-01` : values.tanggal;
+    } else {
+      data.tanggal = values.tanggal || '';
+    }
+    return data;
+  }
+
+  function renderReport(data) {
+    const production = data.produksi || {};
+    const finance = data.keuangan || {};
+    const summaryFields = [
+      ['Penjualan', formatCurrency(finance.penjualan)],
+      ['Kas masuk', formatCurrency(finance.kas_masuk)],
+      ['Kas keluar', formatCurrency(finance.kas_keluar)],
+      ['Laba / rugi', formatCurrency(finance.laba_rugi)],
+      ['Saldo akhir', formatCurrency(finance.saldo_akhir)]
+    ];
+    document.getElementById('report-summary').innerHTML = summaryFields.map(([label, value]) =>
+      `<article class="card metric"><span class="metric-label">${esc(label)}</span><strong class="metric-value">${esc(value)}</strong></article>`
+    ).join('');
+    renderChart(arrayFrom(data, ['grafik_harian']));
+
+    const productionRows = Object.entries(production).map(([key, value]) => ({ kelompok: 'Produksi', item: key, jumlah: value }));
+    const financeRows = Object.entries(finance).map(([key, value]) => ({ kelompok: 'Keuangan', item: key, jumlah: value }));
+    const stockRows = arrayFrom(data, ['stok_akhir']).map(item => ({ kelompok: 'Stok akhir', item: item.label || item.item, jumlah: `${item.qty} ${item.satuan || ''}` }));
+    const rows = productionRows.concat(financeRows, stockRows);
+    if (!rows.length) {
+      document.getElementById('report-table').innerHTML = '<div class="empty">Tidak ada data pada periode ini.</div>';
+      return;
+    }
+    document.getElementById('report-table').innerHTML = `<table><thead><tr><th>Kelompok</th><th>Item</th><th>Jumlah</th></tr></thead><tbody>${rows.map(row =>
+      `<tr><td>${esc(row.kelompok)}</td><td>${esc(row.item.replace(/_/g, ' '))}</td><td>${esc(row.jumlah)}</td></tr>`
+    ).join('')}</tbody></table>`;
+  }
+
+  function renderChart(items) {
+    const chart = document.getElementById('report-chart');
+    if (!items.length) {
+      chart.innerHTML = '<div class="empty">Tidak ada data grafik untuk filter ini.</div>';
+      return;
+    }
+    const values = items.map(item => Number(item.value || item.jumlah || item.nominal || item.total || item.masuk || 0) + Number(item.keluar || 0));
+    const max = Math.max(...values, 1);
+    const visibleItems = items.slice(-14);
+    chart.innerHTML = visibleItems.map((item, index) => {
+      const value = Number(item.value || item.jumlah || item.nominal || item.total || item.masuk || 0) + Number(item.keluar || 0);
+      const height = Math.max(4, Math.round((value / max) * 112));
+      const label = item.label || item.tanggal || item.periode || `#${index + 1}`;
+      return `<div class="chart-column" title="${esc(label)}: ${esc(value)}"><strong>${esc(value)}</strong><div class="chart-bar" style="height:${height}px"></div><small>${esc(String(label).slice(0, 10))}</small></div>`;
+    }).join('');
+  }
+
+  function downloadCsv() {
+    const form = document.getElementById('report-form');
+    const query = reportQueryData(formValues(form));
+    if (!['MAGGOT', 'LELE', 'KAS'].includes(query.unit)) {
+      setMessage(document.getElementById('app-message'), 'Pilih unit Maggot, Lele, atau Kas untuk mengunduh CSV.', 'warning');
+      return;
+    }
+    const table = query.unit;
+    setMessage(document.getElementById('app-message'), 'Menyiapkan berkas CSV…', 'info');
+    apiPost('export_csv', localStorage.getItem(TOKEN_KEY), Object.assign({}, query, { tabel: table }))
+      .then(response => {
+        const data = payloadOf(response);
+        const blob = new Blob(['\uFEFF', data.csv || ''], { type: 'text/csv;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = data.filename || `laporan-${table.toLowerCase()}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(link.href);
+        setMessage(document.getElementById('app-message'), 'CSV berhasil diunduh.', 'success');
+      })
+      .catch(error => setMessage(document.getElementById('app-message'), `CSV tidak dapat diunduh: ${error.message}`, 'error'));
+  }
+
+  function bindAppEvents() {
+    document.querySelectorAll('[data-api-form]').forEach(form => {
+      if (form.dataset.action !== 'change_password' && form.id !== 'settings-form') {
+        form.addEventListener('submit', submitApiForm);
+      }
+    });
+    ['maggot-type', 'fish-type', 'cash-type', 'report-period', 'adjust-stock-type'].forEach(id => {
+      const element = document.getElementById(id);
+      if (element) element.addEventListener('change', updateConditionalFields);
+    });
+    document.getElementById('enable-notifications')?.addEventListener('click', enableNotifications);
+    document.getElementById('report-form')?.addEventListener('submit', loadReport);
+    document.getElementById('print-report')?.addEventListener('click', () => window.print());
+    document.getElementById('download-csv')?.addEventListener('click', downloadCsv);
+    document.getElementById('settings-form')?.addEventListener('submit', event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = formValues(form);
+      try {
+        const times = String(values.jadwal_notifikasi || '').split(/[,\s;]+/).filter(Boolean);
+        if (times.some(time => !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+          setMessage(document.getElementById('app-message'), 'Jadwal harus memakai format HH:mm, contoh 08:00, 16:00.', 'error');
+          return;
+        }
+        values.jadwal_notifikasi = times;
+        values.tampilkan_keuangan_publik = Boolean(values.tampilkan_keuangan_publik);
+      } catch (error) {
+        setMessage(document.getElementById('app-message'), error.message, 'error');
+        return;
+      }
+      saveSettings(form, values);
+    });
+    document.querySelector('[data-api-form][data-action="change_password"]')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = formValues(form);
+      try {
+        await apiPost('change_password', localStorage.getItem(TOKEN_KEY), values);
+        const savedUser = JSON.parse(localStorage.getItem(USER_KEY) || '{}');
+        savedUser.wajib_ganti_pw = false;
+        localStorage.setItem(USER_KEY, JSON.stringify(savedUser));
+        document.getElementById('change-password-panel').hidden = true;
+        document.getElementById('app-content').hidden = false;
+        document.getElementById('bottom-nav').hidden = false;
+        currentUser = savedUser;
+        initTabs();
+        await loadDashboard();
+      } catch (error) {
+        setMessage(document.getElementById('app-message'), `Kata sandi belum dapat diubah: ${error.message}`, 'error');
+      }
+    });
+    document.getElementById('bottom-nav')?.addEventListener('dblclick', event => {
+      if (event.target.closest('button')) event.preventDefault();
+    });
+  }
+
+  async function saveSettings(form, values) {
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const submission = prepareApiSubmission('update_settings', values);
+      await apiPost(submission.action, localStorage.getItem(TOKEN_KEY), submission.data);
+      setReminderTimes(values.jadwal_notifikasi);
+      setMessage(document.getElementById('app-message'), 'Pengaturan berhasil disimpan.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Pengaturan belum tersimpan: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function init() {
+    startClock();
+    initPasswordToggles();
+    updateConnectivity();
+    window.addEventListener('online', updateConnectivity);
+    window.addEventListener('offline', updateConnectivity);
+    registerServiceWorker();
+    if (document.body.dataset.page === 'public') {
+      initInstallButton();
+      loadPublicSummary();
+    }
+    if (document.body.dataset.page === 'login') {
+      initLoginPage();
+    }
+    if (document.body.dataset.page === 'app' || document.body.dataset.page === 'admin') {
+      bindAppEvents();
+      updateConditionalFields();
+      defaultReportValues();
+      checkSession();
+    }
+  }
+
+  init();
+})();
