@@ -34,6 +34,41 @@
         <button class="btn" type="submit">Simpan kata sandi baru</button>
       </form>
     </section>
+    <dialog id="transaction-edit-dialog" class="transaction-dialog">
+      <div class="card">
+        <h2>Edit transaksi</h2>
+        <form id="edit-maggot-transaction" hidden>
+          <input name="trx_id" type="hidden">
+          <div class="form-grid">
+            <div class="field"><label for="edit-maggot-date">Tanggal</label><input id="edit-maggot-date" name="tanggal" type="date" required></div>
+            <div class="field"><label for="edit-maggot-type">Jenis</label><select id="edit-maggot-type" name="jenis"><option value="SAMPAH_MASUK">Sampah masuk</option><option value="TELUR_TETAS">Telur tetas</option><option value="PANEN_SEGAR">Panen segar</option><option value="PENGERINGAN">Pengeringan</option><option value="PAKAN_LELE">Pakan lele</option><option value="PENJUALAN_SEGAR">Penjualan segar</option><option value="PENJUALAN_KERING">Penjualan kering</option></select></div>
+            <div class="field"><label for="edit-maggot-quantity">Jumlah</label><input id="edit-maggot-quantity" name="jumlah" type="number" min="0.01" step="0.01" required></div>
+            <div class="field"><label for="edit-maggot-result">Hasil kering</label><input id="edit-maggot-result" name="jumlah_hasil" type="number" min="0" step="0.01"></div>
+            <div class="field"><label for="edit-maggot-buyer">Sumber / pembeli</label><input id="edit-maggot-buyer" name="sumber_atau_pembeli" maxlength="120"></div>
+            <div class="field"><label for="edit-maggot-price">Nilai penjualan (Rp)</label><input id="edit-maggot-price" name="harga_total" type="number" min="0" step="1"></div>
+            <div class="field"><label for="edit-maggot-invoice">Nomor nota</label><input id="edit-maggot-invoice" name="nomor_nota" maxlength="80"></div>
+            <div class="field full"><label for="edit-maggot-notes">Keterangan</label><input id="edit-maggot-notes" name="keterangan" maxlength="250"></div>
+          </div>
+          <div class="actions"><button class="btn" type="submit">Simpan perubahan</button><button class="btn btn-outline" type="button" data-close-transaction>Batal</button></div>
+        </form>
+        <form id="edit-lele-transaction" hidden>
+          <input name="trx_id" type="hidden">
+          <div class="form-grid">
+            <div class="field"><label for="edit-lele-date">Tanggal</label><input id="edit-lele-date" name="tanggal" type="date" required></div>
+            <div class="field"><label for="edit-lele-pond">Kolam</label><select id="edit-lele-pond" name="kolam_id"></select></div>
+            <div class="field"><label for="edit-lele-type">Jenis</label><select id="edit-lele-type" name="jenis"><option value="PAKAN">Pakan</option><option value="CEK_AIR">Pemeriksaan air</option><option value="KEMATIAN">Kematian</option><option value="PANEN">Panen</option><option value="PENJUALAN">Penjualan</option></select></div>
+            <div class="field"><label for="edit-lele-feed">Jenis pakan</label><select id="edit-lele-feed" name="jenis_pakan"><option value="PELET">Pelet</option><option value="MAGGOT_SEGAR">Maggot segar</option><option value="MAGGOT_KERING">Maggot kering</option></select></div>
+            <div class="field"><label for="edit-lele-kg">Jumlah (kg)</label><input id="edit-lele-kg" name="jumlah_kg" type="number" min="0" step="0.01"></div>
+            <div class="field"><label for="edit-lele-count">Jumlah (ekor)</label><input id="edit-lele-count" name="jumlah_ekor" type="number" min="0" step="1"></div>
+            <div class="field"><label for="edit-lele-buyer">Sebab / pembeli</label><input id="edit-lele-buyer" name="sebab_atau_pembeli" maxlength="120"></div>
+            <div class="field"><label for="edit-lele-price">Nilai penjualan (Rp)</label><input id="edit-lele-price" name="harga_total" type="number" min="0" step="1"></div>
+            <div class="field"><label for="edit-lele-invoice">Nomor nota</label><input id="edit-lele-invoice" name="nomor_nota" maxlength="80"></div>
+            <div class="field full"><label for="edit-lele-notes">Keterangan</label><input id="edit-lele-notes" name="keterangan" maxlength="250"></div>
+          </div>
+          <div class="actions"><button class="btn" type="submit">Simpan perubahan</button><button class="btn btn-outline" type="button" data-close-transaction>Batal</button></div>
+        </form>
+      </div>
+    </dialog>
     <div id="app-content" hidden>
       <section class="tabs" data-tab-panel="stok">
         <h2 class="page-title">Ringkasan stok</h2><p class="page-subtitle">Pantau stok budidaya dan riwayat input Anda.</p>
@@ -131,8 +166,9 @@
             </header>
             <h2>Ringkasan Keuangan</h2>
             <div class="table-scroll"><table class="report-table"><thead><tr><th>Komponen</th><th class="num">Nominal (Rp)</th></tr></thead><tbody id="report-finance-rows"></tbody></table></div>
-            <h2>Ringkasan Produksi &amp; Stok Akhir</h2>
-            <div class="table-scroll"><table class="report-table"><thead><tr><th>Komponen</th><th class="num">Jumlah</th></tr></thead><tbody id="report-production-rows"></tbody></table></div>
+            <div id="report-production-section"><h2>Ringkasan Produksi &amp; Stok Akhir</h2>
+              <div class="table-scroll"><table class="report-table"><thead><tr><th>Komponen</th><th class="num">Jumlah</th></tr></thead><tbody id="report-production-rows"></tbody></table></div>
+            </div>
             <h2>Rincian Transaksi</h2>
             <div class="table-scroll" id="report-table"><div class="empty">Data laporan akan muncul di sini.</div></div>
           </div>

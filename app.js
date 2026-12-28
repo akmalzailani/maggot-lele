@@ -12,6 +12,7 @@
   let managedKegiatan = [];
   let managedModules = [];
   let managedTransactions = [];
+  let ownTransactions = [];
   let managedPonds = [];
   let managedCash = [];
   let reminderTimes = [];
@@ -20,6 +21,28 @@
     return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[character]);
+  }
+
+  async function cancelOwnTransaction(table, id) {
+    if (!window.confirm('Batalkan transaksi milik Anda ini? Stok dan transaksi terkait akan disesuaikan.')) return;
+    try {
+      await apiPost('batal_transaksi_saya', localStorage.getItem(TOKEN_KEY), { tabel: table, id: id });
+      await loadDashboard();
+      setMessage(document.getElementById('app-message'), 'Transaksi berhasil dibatalkan.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Transaksi tidak dapat dibatalkan: ${error.message}`, 'error');
+    }
+  }
+
+  async function deleteCancelledTransaction(table, id) {
+    if (!window.confirm('Hapus permanen transaksi BATAL ini beserta mutasi dan kas terkait? Tindakan ini tidak dapat dibatalkan.')) return;
+    try {
+      await apiPost('hapus_transaksi_batal', localStorage.getItem(TOKEN_KEY), { tabel: table, id: id });
+      await refreshAdminData();
+      setMessage(document.getElementById('app-message'), 'Transaksi BATAL berhasil dihapus permanen.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Transaksi tidak dapat dihapus: ${error.message}`, 'error');
+    }
   }
 
   async function submitKegiatan(event) {
@@ -817,10 +840,13 @@
       renderHistory([], document.getElementById('recent-history'));
     }
     try {
-      const response = await apiPost('list_riwayat_saya', localStorage.getItem(TOKEN_KEY), { limit: 12 });
+      const response = await apiPost('list_riwayat_saya', localStorage.getItem(TOKEN_KEY), {
+        limit: 12, semua: Boolean(currentUser && currentUser.role === 'petugas')
+      });
       const histories = arrayFrom(payloadOf(response), ['riwayat']);
+      ownTransactions = histories;
       renderHistory(histories, document.getElementById('recent-history'));
-      renderHistory(histories, document.getElementById('admin-recent-history'));
+      renderHistory(histories.slice(0, 12), document.getElementById('admin-recent-history'));
     } catch (error) {
       renderHistory([], document.getElementById('recent-history'));
       renderHistory([], document.getElementById('admin-recent-history'));
@@ -828,7 +854,7 @@
     }
     try {
       const result = await apiPost('list_kolam', localStorage.getItem(TOKEN_KEY), {
-        hanya_aktif: !(currentUser && currentUser.role === 'admin')
+        hanya_aktif: false
       });
       renderPonds(arrayFrom(payloadOf(result), ['kolam', 'ponds', 'items']));
     } catch (error) {
@@ -948,7 +974,9 @@
         ? (isKas
           ? `<button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button>`
           : `<button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button><button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button>`)
-        : '';
+        : (element.id === 'admin-stock-history' && status === 'BATAL' && !isKas
+          ? `<button class="btn btn-small btn-danger" type="button" data-delete-cancelled="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Hapus permanen</button>`
+          : '');
       return `<article class="account-row"><div class="account-info"><strong>${esc(type)}</strong><small>${esc(item.tanggal)}${item.kolam_id ? ` · Kolam ${esc(item.kolam_id)}` : ''}</small><p>${esc(details || '')}</p><span class="badge ${status === 'AKTIF' ? 'badge-active' : 'badge-cancelled'}">${esc(status)}</span></div><div class="account-actions"><span class="row-value">${esc(quantity)}</span>${edit}</div></article>`;
     }).join('');
   }
@@ -961,11 +989,23 @@
     }
     element.innerHTML = items.map(item => {
       const label = item.jenis || item.aktivitas || item.action || item.keterangan || item.tabel || 'Kegiatan';
-      const amount = item.ringkasan || (item.jumlah !== undefined ? `${formatNumber(item.jumlah, item.satuan || '')}` : item.trx_id || '');
+      const amount = item.tabel === 'LELE'
+        ? (Number(item.jumlah_kg) > 0
+          ? `${formatNumber(item.jumlah_kg, 'kg')} · ${formatNumber(item.jumlah_ekor, 'ekor')}`
+          : formatNumber(item.jumlah_ekor, 'ekor'))
+        : (item.jumlah !== undefined ? formatNumber(item.jumlah, item.satuan || '') : item.ringkasan || '');
       const date = formatDate(item.tanggal || item.timestamp || item.created_at);
       const status = String(item.status || 'AKTIF').toUpperCase();
       const badgeClass = status === 'BATAL' ? 'badge-cancelled' : 'badge-active';
-      return `<div class="list-row"><div><strong>${esc(label)}</strong><small>${esc(date)}${item.trx_id ? ` · ${esc(item.trx_id)}` : ''}</small><span class="badge ${badgeClass}">${esc(status)}</span></div><div class="row-value">${esc(amount)}</div></div>`;
+      const isOwnHistory = currentUser && currentUser.role === 'petugas' && element.id === 'recent-history';
+      const details = [item.sumber_atau_pembeli || item.sebab_atau_pembeli, item.keterangan].filter(Boolean).join(' · ');
+      const canEdit = item.tabel === 'MAGGOT'
+        ? !['PENJUALAN_SEGAR', 'PENJUALAN_KERING'].includes(item.jenis)
+        : item.jenis !== 'PENJUALAN';
+      const actions = isOwnHistory && status === 'AKTIF'
+        ? `<div class="account-actions">${canEdit ? `<button class="btn btn-small btn-secondary" type="button" ${item.tabel === 'MAGGOT' ? `data-edit-my-maggot="${esc(item.trx_id)}"` : `data-edit-my-lele="${esc(item.trx_id)}"`}>Edit</button>` : ''}<button class="btn btn-small btn-danger" type="button" data-cancel-my-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button></div>`
+        : '';
+      return `<div class="list-row"><div class="account-info"><strong>${esc(label)}</strong><small>${esc(date)}</small>${details ? `<p>${esc(details)}</p>` : ''}<span class="badge ${badgeClass}">${esc(status)}</span></div><div class="account-actions"><span class="row-value">${esc(amount)}</span>${actions}</div></div>`;
     }).join('');
   }
 
@@ -1311,12 +1351,16 @@
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');
-    const action = form.id === 'edit-maggot-transaction' ? 'update_maggot' : 'update_lele';
+    const isMaggot = form.id === 'edit-maggot-transaction';
+    const action = currentUser && currentUser.role === 'petugas'
+      ? (isMaggot ? 'update_my_maggot' : 'update_my_lele')
+      : (isMaggot ? 'update_maggot' : 'update_lele');
     button.disabled = true;
     try {
       await apiPost(action, localStorage.getItem(TOKEN_KEY), formValues(form));
       closeTransactionDialog();
-      await refreshAdminData();
+      if (currentUser && currentUser.role === 'admin') await refreshAdminData();
+      else await loadDashboard();
       setMessage(document.getElementById('app-message'), 'Transaksi berhasil diperbarui.', 'success');
     } catch (error) {
       setMessage(document.getElementById('app-message'), `Transaksi tidak dapat diperbarui: ${error.message}`, 'error');
@@ -1345,7 +1389,7 @@
   }
 
   async function handleAdminActionClick(event) {
-    const button = event.target.closest('[data-edit-maggot], [data-edit-lele], [data-cancel-transaction], [data-edit-kas], [data-cancel-kas]');
+    const button = event.target.closest('[data-edit-maggot], [data-edit-lele], [data-cancel-transaction], [data-edit-kas], [data-cancel-kas], [data-edit-my-maggot], [data-edit-my-lele], [data-cancel-my-transaction], [data-delete-cancelled]');
     if (!button) return;
     if (button.dataset.editMaggot) {
       const item = managedTransactions.find(row => row.tabel === 'MAGGOT' && String(row.trx_id) === button.dataset.editMaggot);
@@ -1355,6 +1399,15 @@
       beginTransactionEdit(item);
     } else if (button.dataset.cancelTransaction) {
       await cancelAdminTransaction(button.dataset.cancelTransaction, button.dataset.transactionId);
+    } else if (button.dataset.editMyMaggot || button.dataset.editMyLele) {
+      const isMaggot = Boolean(button.dataset.editMyMaggot);
+      const id = button.dataset.editMyMaggot || button.dataset.editMyLele;
+      const item = ownTransactions.find(row => row.tabel === (isMaggot ? 'MAGGOT' : 'LELE') && String(row.trx_id) === id);
+      beginTransactionEdit(item);
+    } else if (button.dataset.cancelMyTransaction) {
+      await cancelOwnTransaction(button.dataset.cancelMyTransaction, button.dataset.transactionId);
+    } else if (button.dataset.deleteCancelled) {
+      await deleteCancelledTransaction(button.dataset.deleteCancelled, button.dataset.transactionId);
     } else if (button.dataset.editKas || button.dataset.cancelKas) {
       const kasId = button.dataset.editKas || button.dataset.cancelKas;
       const item = managedCash.find(row => String(row.kas_id) === kasId) ||
@@ -1536,17 +1589,32 @@
     document.getElementById('report-finance-rows').innerHTML = financeRows.map(([label, value, total]) =>
       `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td><td>${esc(formatCurrency(value))}</td></tr>`
     ).join('');
-    const productionRows = [
-      ['Sampah Masuk', formatNumber(production.sampah_masuk_kg, 'kg')],
-      ['Telur Tetas', formatNumber(production.telur_tetas_gram, 'gram')],
-      ['Panen Maggot Segar', formatNumber(production.panen_maggot_segar_kg, 'kg')],
-      ['Hasil Kering', formatNumber(production.hasil_maggot_kering_kg, 'kg')],
-      ['Pakan Pelet', formatNumber(production.pakan_pelet_kg, 'kg')],
-      ['Pakan Maggot Segar', formatNumber(production.pakan_maggot_segar_kg, 'kg')],
-      ['Pakan Maggot Kering', formatNumber(production.pakan_maggot_kering_kg, 'kg')],
-      ['Panen Lele', `${formatNumber(production.panen_lele_kg, 'kg')} · ${formatNumber(production.panen_lele_ekor, 'ekor')}`],
-      ['Kematian & Persentase', `${formatNumber(production.kematian_ekor, 'ekor')} · ${formatNumber(production.persen_kematian, '%')}`]
-    ];
+    const reportUnit = String(data.unit || 'SEMUA').toUpperCase();
+    const showMaggot = reportUnit === 'SEMUA' || reportUnit === 'MAGGOT';
+    const showLele = reportUnit === 'SEMUA' || reportUnit === 'LELE';
+    document.getElementById('report-production-section').hidden = reportUnit === 'KAS';
+    const productionRows = [];
+    if (showMaggot) {
+      productionRows.push(
+        ['Sampah Masuk', formatNumber(production.sampah_masuk_kg, 'kg')],
+        ['Telur Tetas', formatNumber(production.telur_tetas_gram, 'gram')],
+        ['Panen Maggot Segar', formatNumber(production.panen_maggot_segar_kg, 'kg')],
+        ['Hasil Kering', formatNumber(production.hasil_maggot_kering_kg, 'kg')],
+        ['Pakan Maggot Segar', formatNumber(production.maggot_untuk_pakan_kg, 'kg')],
+        ['Penjualan Maggot Segar', formatNumber(production.jual_maggot_segar_kg, 'kg')],
+        ['Penjualan Maggot Kering', formatNumber(production.jual_maggot_kering_kg, 'kg')]
+      );
+    }
+    if (showLele) {
+      productionRows.push(
+        ['Pakan Pelet', formatNumber(production.pakan_pelet_kg, 'kg')],
+        ['Pakan Maggot Segar', formatNumber(production.pakan_maggot_segar_kg, 'kg')],
+        ['Pakan Maggot Kering', formatNumber(production.pakan_maggot_kering_kg, 'kg')],
+        ['Panen Lele', `${formatNumber(production.panen_lele_kg, 'kg')} · ${formatNumber(production.panen_lele_ekor, 'ekor')}`],
+        ['Penjualan Lele', formatNumber(production.jual_lele_kg, 'kg')],
+        ['Kematian & Persentase', `${formatNumber(production.kematian_ekor, 'ekor')} · ${formatNumber(production.persen_kematian, '%')}`]
+      );
+    }
     arrayFrom(data, ['stok_akhir']).forEach(item => {
       productionRows.push([`Stok akhir — ${item.label || item.item || 'Item'}`, formatNumber(item.qty, item.satuan || '')]);
     });
@@ -1557,29 +1625,19 @@
 
     const transactions = arrayFrom(data, ['transaksi']);
     const detail = document.getElementById('report-table');
-    const canManage = Boolean(currentUser && currentUser.role === 'admin');
     const rows = transactions.map(item => {
-      const active = String(item.status).toUpperCase() === 'AKTIF';
       const isMaggot = item.tabel === 'MAGGOT';
       const isKas = item.tabel === 'KAS';
       const label = isKas ? item.kategori : (isMaggot ? item.jenis : `${item.jenis}${item.jenis === 'PAKAN' ? ` · ${item.jenis_pakan}` : ''}`);
       const amount = isKas
         ? formatCurrency(item.nominal)
         : (isMaggot ? formatNumber(item.jumlah, item.satuan) : `${formatNumber(item.jumlah_kg, 'kg')} · ${formatNumber(item.jumlah_ekor, 'ekor')}`);
-      const action = !canManage
-        ? ''
-        : active
-        ? (isKas
-          ? `<td class="no-print"><button class="btn btn-small btn-secondary" type="button" data-edit-kas="${esc(item.kas_id)}">Edit</button> <button class="btn btn-small btn-danger" type="button" data-cancel-kas="${esc(item.kas_id)}">Batal</button></td>`
-          : `<td class="no-print"><button class="btn btn-small btn-secondary" type="button" ${isMaggot ? `data-edit-maggot="${esc(item.trx_id)}"` : `data-edit-lele="${esc(item.trx_id)}"`}>Edit</button> <button class="btn btn-small btn-danger" type="button" data-cancel-transaction="${esc(item.tabel)}" data-transaction-id="${esc(item.trx_id)}">Batal</button></td>`)
-        : '<td class="no-print">—</td>';
       const detailText = item.keterangan || item.sumber_atau_pembeli || item.sebab_atau_pembeli || '';
-      return `<tr><td>${esc(item.tanggal)}</td><td>${esc(label)}</td><td class="num">${esc(amount)}</td><td>${esc(detailText)}</td><td>${esc(item.status)}</td>${action}</tr>`;
+      return `<tr><td>${esc(item.tanggal)}</td><td>${esc(label)}</td><td class="num">${esc(amount)}</td><td>${esc(detailText)}</td><td>${esc(item.status)}</td></tr>`;
     }).join('');
-    const header = `<thead><tr><th>Tanggal</th><th>Jenis</th><th class="num">Jumlah</th><th>Keterangan</th><th>Status</th>${canManage ? '<th class="no-print">Aksi</th>' : ''}</tr></thead>`;
+    const header = '<thead><tr><th>Tanggal</th><th>Jenis</th><th class="num">Jumlah</th><th>Keterangan</th><th>Status</th></tr></thead>';
     if (!rows.length) {
-      const columns = canManage ? 6 : 5;
-      detail.innerHTML = `<table class="report-table">${header}<tbody><tr><td colspan="${columns}">Tidak ada transaksi pada periode ini.</td></tr></tbody></table>`;
+      detail.innerHTML = `<table class="report-table">${header}<tbody><tr><td colspan="5">Tidak ada transaksi pada periode ini.</td></tr></tbody></table>`;
       return;
     }
     detail.innerHTML = `<table class="report-table">${header}<tbody>${rows}</tbody></table>`;

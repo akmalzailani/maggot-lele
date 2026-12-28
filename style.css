@@ -184,7 +184,7 @@ body[data-page="public"] .page-shell { margin-bottom: 24px; }
 .instagram-credit:hover { background: #fff3f9; transform: translateY(-1px); }
 .instagram-credit:focus-visible { outline: 3px solid rgba(184, 50, 128, .3); outline-offset: 3px; }
 @media print {
-  @page { size: A4 portrait; margin: 12mm; }
+  @page { size: A4 portrait; margin: 0; }
   html, body { min-height: 0; color: #000; background: #fff !important; }
   .no-print, #app-message, header.topbar, .app-header, .bottom-nav, .offline-banner, .offline-bar { display: none !important; }
   body[data-page="admin"] .tabs:not([data-tab-panel="laporan"]) { display: none !important; }
@@ -192,13 +192,15 @@ body[data-page="public"] .page-shell { margin-bottom: 24px; }
   .page-shell { width: 100%; margin: 0; }
   body[data-page="app"] .tabs:not([data-tab-panel="laporan"]) { display: none !important; }
   body[data-page="app"] [data-tab-panel="laporan"] { display: block !important; }
-  #laporanPrintArea { display: block !important; width: 100%; color: #000; background: #fff !important; }
+  #laporanPrintArea { display: block !important; width: 100%; padding: 12mm; color: #000; background: #fff !important; }
   #laporanPrintArea h1 { margin: 0 0 8px; font-size: 18px; text-align: center; }
-  #laporanPrintArea h2 { margin: 16px 0 6px; font-size: 14px; }
-  .report-kop { margin-bottom: 14px; text-align: center; }
+  #laporanPrintArea h2 { margin: 16px 0 6px; font-size: 14px; break-after: avoid-page; page-break-after: avoid; }
+  .report-kop { margin-bottom: 14px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
   .report-kop p { margin: 3px 0; font-size: 11px; }
   .table-scroll { width: 100%; overflow: visible; }
   .report-table { width: 100%; }
+  .report-table thead { display: table-header-group; }
+  .report-table tr { break-inside: avoid; page-break-inside: avoid; }
   .report-table th, .report-table td { color: #000; white-space: normal; }
   .report-table th.num, .report-table td.num { white-space: nowrap; }
   .report-table tr.total { background: #f1f5f9; font-weight: 700; }
