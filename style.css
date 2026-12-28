@@ -28,7 +28,7 @@ a { color: inherit; }
 .header-inner { max-width: 1080px; margin: auto; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
-.brand img { width: 42px; height: 42px; border-radius: 13px; background: rgba(255,255,255,.2); }
+.brand img { width: 42px; height: 42px; border-radius: 13px; object-fit: contain; }
 .brand h1 { margin: 0; font-size: 1rem; line-height: 1.25; }
 .brand p { margin: 3px 0 0; font-size: .76rem; opacity: .9; }
 .clock { text-align: right; white-space: nowrap; font-size: .8rem; font-weight: 700; }
@@ -89,6 +89,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); box-shad
 .account-info small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
 .account-badges, .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 8px; }
 .account-actions { justify-content: flex-end; margin-top: 0; }
+.video-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 10px 0; overflow: hidden; border-radius: 12px; background: #0f172a; }
+.video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .badge-admin { color: #825000; background: #fff3d4; }
 .badge-petugas { color: #17613a; background: #e8f7ed; }
 .badge-inactive { color: #972e27; background: #ffebe9; }
@@ -149,8 +151,22 @@ body[data-page="admin"] .app-header { background: linear-gradient(120deg, #0f172
   .btn-sm { min-width: 56px; padding: 7px 8px; font-size: .75rem; }
 }
 @media print {
-  body { background: white; }
-  .app-header, .bottom-nav, .no-print, .offline-banner { display: none !important; }
+  @page { size: A4 portrait; margin: 12mm; }
+  html, body { min-height: 0; color: #000; background: #fff !important; }
+  .no-print, #app-message, header.topbar, .app-header, .bottom-nav, .offline-banner, .offline-bar { display: none !important; }
+  body[data-page="admin"] .tabs:not([data-tab-panel="laporan"]) { display: none !important; }
+  body[data-page="admin"] [data-tab-panel="laporan"] { display: block !important; }
   .page-shell { width: 100%; margin: 0; }
-  .card { box-shadow: none; break-inside: avoid; }
+  #laporanPrintArea { display: block !important; width: 100%; color: #000; background: #fff; }
+  #laporanPrintArea h1 { margin: 0 0 8px; font-size: 18px; text-align: center; }
+  #laporanPrintArea h2 { margin: 16px 0 6px; font-size: 14px; }
+  .report-kop { margin-bottom: 14px; text-align: center; }
+  .report-kop p { margin: 3px 0; font-size: 11px; }
+  .report-table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; font-size: 11px; }
+  .report-table th, .report-table td { border: 1px solid #334155; padding: 6px 8px; color: #000; white-space: normal; }
+  .report-table th { background: #f1f5f9; text-align: left; }
+  .report-table td:first-child { text-align: left; }
+  .report-table td:last-child { text-align: right; }
+  .report-table tr.total { background: #f1f5f9; font-weight: 700; }
+  .card { box-shadow: none; border: 0; padding: 0; margin: 0; background: #fff; }
 }

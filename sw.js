@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'maggot-lele-static-v1';
+const CACHE_NAME = 'maggot-lele-ui-v6';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -45,26 +45,28 @@ self.addEventListener('fetch', event => {
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SHOW_REMINDER') {
     const message = event.data.message || 'Jangan lupa mencatat kegiatan budidaya hari ini.';
-    event.waitUntil(self.registration.showNotification('Maggot & Lele', {
+    const options = Object.assign({
       body: message,
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
-      tag: 'daily-activity-reminder',
-      renotify: false,
+      vibrate: [200, 100, 200, 100, 300],
+      requireInteraction: true,
+      tag: 'pengingat-maggot-lele',
       data: { url: './app.html' }
-    }));
+    }, event.data.options || {});
+    event.waitUntil(self.registration.showNotification('BSF & CATFISH FARM', options));
   }
 });
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
+  const targetUrl = new URL(event.notification.data && event.notification.data.url || './app.html', self.location.href).href;
   event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {
     for (const client of windowClients) {
       if ('focus' in client) {
-        client.navigate('./app.html');
-        return client.focus();
+        return client.navigate(targetUrl).then(() => client.focus());
       }
     }
-    return clients.openWindow('./app.html');
+    return clients.openWindow(targetUrl);
   }));
 });

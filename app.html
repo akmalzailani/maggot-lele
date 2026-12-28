@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#16a34a">
-  <meta name="description" content="Aplikasi pencatatan usaha budidaya maggot BSF dan lele Karang Taruna.">
-  <title>Aplikasi | Maggot & Lele</title>
+  <meta name="description" content="Aplikasi pencatatan usaha BSF & CATFISH FARM.">
+  <title>Aplikasi | BSF &amp; CATFISH FARM</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="stylesheet" href="./style.css">
@@ -13,7 +13,7 @@
 <body data-page="app">
   <header class="app-header topbar">
     <div class="header-inner">
-      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Maggot & Lele</h1><p id="user-greeting">Aplikasi pencatatan</p></div></div>
+      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>BSF &amp; CATFISH FARM</h1><p id="user-greeting">Aplikasi pencatatan</p></div></div>
       <div class="header-actions">
         <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
         <button id="btnLogout" type="button" class="btn btn-sm btn-logout" aria-label="Keluar dari akun">Keluar</button>
@@ -45,6 +45,22 @@
         </div>
         <article class="card"><h2>Notifikasi pengingat</h2><p class="page-subtitle">Pengingat mengikuti jadwal yang diatur admin. Izinkan notifikasi pada browser HP.</p><button class="btn btn-secondary" id="enable-notifications" type="button">Aktifkan Notifikasi HP</button><div class="hint" id="notification-status" style="margin-top:9px"></div></article>
         <article class="card"><h2>Riwayat Input Saya</h2><div class="list" id="recent-history"><div class="empty">Memuat riwayat…</div></div></article>
+        <article class="card">
+          <h2>Daftar Kegiatan</h2>
+          <form id="kegiatan-form" data-kegiatan-form>
+            <input name="kegiatan_id" type="hidden">
+            <div class="form-grid">
+              <div class="field"><label for="kegiatan-date">Tanggal</label><input id="kegiatan-date" name="tanggal" type="date" required></div>
+              <div class="field"><label for="kegiatan-title">Judul</label><input id="kegiatan-title" name="judul" maxlength="150" required></div>
+              <div class="field"><label for="kegiatan-unit">Unit</label><select id="kegiatan-unit" name="unit"><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option><option value="UMUM">Umum</option></select></div>
+              <div class="field"><label for="kegiatan-status">Status</label><select id="kegiatan-status" name="status"><option value="RENCANA">Rencana</option><option value="SELESAI">Selesai</option></select></div>
+              <div class="field full"><label for="kegiatan-description">Deskripsi</label><textarea id="kegiatan-description" name="deskripsi" maxlength="1000"></textarea></div>
+            </div>
+            <div class="actions"><button class="btn" type="submit">Tambah kegiatan</button><button class="btn btn-outline" type="button" data-cancel-kegiatan hidden>Batal</button></div>
+          </form>
+          <div class="list" id="kegiatan-list"><div class="empty">Memuat kegiatan…</div></div>
+        </article>
+        <article class="card"><h2>Modul Pembelajaran</h2><div class="list" id="modul-list"><div class="empty">Memuat modul…</div></div></article>
       </section>
 
       <section class="tabs" data-tab-panel="maggot" hidden>

@@ -9,12 +9,57 @@
   let deferredInstallPrompt = null;
   let currentUser = null;
   let managedUsers = [];
+  let managedKegiatan = [];
+  let managedModules = [];
   let reminderTimes = [];
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[character]);
+  }
+
+  async function submitKegiatan(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const data = formValues(form);
+    const editing = Boolean(data.kegiatan_id);
+    button.disabled = true;
+    try {
+      await apiPost('manage_kegiatan', localStorage.getItem(TOKEN_KEY), Object.assign(data, { sub_action: editing ? 'update' : 'add' }));
+      resetKegiatanForm();
+      await loadKegiatan();
+      setMessage(document.getElementById('app-message'), `Kegiatan berhasil ${editing ? 'diperbarui' : 'ditambahkan'}.`, 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Kegiatan tidak dapat disimpan: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function submitModule(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const data = formValues(form);
+    const editing = Boolean(data.modul_id);
+    data.url = safeHttpUrl(data.url);
+    if (!data.url) {
+      setMessage(document.getElementById('app-message'), 'URL harus diawali http:// atau https://.', 'error');
+      return;
+    }
+    button.disabled = true;
+    try {
+      await apiPost('manage_modul', localStorage.getItem(TOKEN_KEY), Object.assign(data, { sub_action: editing ? 'update' : 'add' }));
+      resetModuleForm();
+      await loadModules(false);
+      setMessage(document.getElementById('app-message'), `Modul berhasil ${editing ? 'diperbarui' : 'ditambahkan'}.`, 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Modul tidak dapat disimpan: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function loadUsers() {
@@ -240,6 +285,165 @@
       for (const key of keys) if (Array.isArray(value[key])) return value[key];
     }
     return [];
+  }
+
+  function safeHttpUrl(value) {
+    try {
+      const url = new URL(String(value || '').trim());
+      return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  async function loadKegiatan() {
+    const container = document.getElementById('kegiatan-list');
+    if (!container || !currentUser) return;
+    try {
+      const response = await apiPost('list_kegiatan', localStorage.getItem(TOKEN_KEY), {});
+      managedKegiatan = arrayFrom(payloadOf(response), ['kegiatan']);
+      if (!managedKegiatan.length) {
+        container.innerHTML = '<div class="empty">Belum ada kegiatan.</div>';
+        return;
+      }
+      container.innerHTML = managedKegiatan.map(item => {
+        const actions = item.bisa_edit === true
+          ? `<div class="actions"><button class="btn btn-small btn-secondary" type="button" data-edit-kegiatan="${esc(item.kegiatan_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-delete-kegiatan="${esc(item.kegiatan_id)}">Hapus</button></div>`
+          : '';
+        const badgeClass = String(item.status).toUpperCase() === 'SELESAI' ? 'badge-active' : 'badge-low';
+        return `<article class="account-row"><div class="account-info"><strong>${esc(item.judul)}</strong><small>${esc(item.tanggal)} · ${esc(item.unit)} · ${esc(item.username || '')}</small><p>${esc(item.deskripsi || '')}</p><span class="badge ${badgeClass}">${esc(item.status)}</span></div>${actions}</article>`;
+      }).join('');
+      container.querySelectorAll('[data-edit-kegiatan]').forEach(button => button.addEventListener('click', () => {
+        const item = managedKegiatan.find(row => String(row.kegiatan_id) === button.dataset.editKegiatan);
+        if (item) beginKegiatanEdit(item);
+      }));
+      container.querySelectorAll('[data-delete-kegiatan]').forEach(button => button.addEventListener('click', async () => {
+        if (!window.confirm('Yakin hapus kegiatan ini?')) return;
+        button.disabled = true;
+        try {
+          await apiPost('manage_kegiatan', localStorage.getItem(TOKEN_KEY), { sub_action: 'delete', kegiatan_id: button.dataset.deleteKegiatan });
+          await loadKegiatan();
+        } catch (error) {
+          setMessage(document.getElementById('app-message'), `Kegiatan tidak dapat dihapus: ${error.message}`, 'error');
+          button.disabled = false;
+        }
+      }));
+    } catch (error) {
+      managedKegiatan = [];
+      container.innerHTML = `<div class="notice error">${esc(`Daftar kegiatan tidak dapat dimuat: ${error.message}`)}</div>`;
+    }
+  }
+
+  function beginKegiatanEdit(item) {
+    const form = document.getElementById('kegiatan-form');
+    if (!form) return;
+    form.elements.kegiatan_id.value = item.kegiatan_id || '';
+    form.elements.tanggal.value = item.tanggal || '';
+    form.elements.judul.value = item.judul || '';
+    form.elements.unit.value = item.unit || 'UMUM';
+    form.elements.status.value = item.status || 'RENCANA';
+    form.elements.deskripsi.value = item.deskripsi || '';
+    form.querySelector('button[type="submit"]').textContent = 'Simpan perubahan';
+    form.querySelector('[data-cancel-kegiatan]').hidden = false;
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetKegiatanForm() {
+    const form = document.getElementById('kegiatan-form');
+    if (!form) return;
+    form.reset();
+    form.elements.kegiatan_id.value = '';
+    form.querySelector('button[type="submit"]').textContent = 'Tambah kegiatan';
+    form.querySelector('[data-cancel-kegiatan]').hidden = true;
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    form.elements.tanggal.value = date;
+  }
+
+  async function loadModules(publicView) {
+    const container = document.getElementById('modul-list');
+    if (!container) return;
+    try {
+      const response = publicView
+        ? await apiGet('list_modul')
+        : await apiPost('list_modul', localStorage.getItem(TOKEN_KEY), {});
+      managedModules = arrayFrom(payloadOf(response), ['modul']);
+      if (!managedModules.length) {
+        container.innerHTML = '<div class="empty">Belum ada modul pembelajaran.</div>';
+        return;
+      }
+      container.innerHTML = managedModules.map(item => {
+        const type = String(item.tipe || '').toUpperCase();
+        const href = safeHttpUrl(item.url);
+        let preview = '<p class="notice warning">Tautan materi tidak valid.</p>';
+        if (href && type === 'YOUTUBE') {
+          const videoId = youtubeVideoId(href);
+          preview = videoId
+            ? `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${esc(videoId)}" title="${esc(item.judul)}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div><a class="btn btn-outline btn-small" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Tonton di YouTube</a>`
+            : `<a class="btn btn-outline btn-small" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Tonton di YouTube</a>`;
+        } else if (href && type === 'FILE') {
+          preview = `<a class="btn btn-outline btn-small" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Buka / Unduh Materi</a>`;
+        }
+        const actions = currentUser && currentUser.role === 'admin' && document.body.dataset.page === 'admin'
+          ? `<div class="actions"><button class="btn btn-small btn-secondary" type="button" data-edit-modul="${esc(item.modul_id)}">Edit</button><button class="btn btn-small btn-danger" type="button" data-delete-modul="${esc(item.modul_id)}">Hapus</button></div>`
+          : '';
+        return `<article class="account-row"><div class="account-info"><span class="badge badge-petugas">${esc(item.kategori)}</span><strong>${esc(item.judul)}</strong><small>${esc(type)}</small><p>${esc(item.deskripsi || '')}</p>${preview}</div>${actions}</article>`;
+      }).join('');
+      container.querySelectorAll('[data-edit-modul]').forEach(button => button.addEventListener('click', () => {
+        const item = managedModules.find(row => String(row.modul_id) === button.dataset.editModul);
+        if (item) beginModuleEdit(item);
+      }));
+      container.querySelectorAll('[data-delete-modul]').forEach(button => button.addEventListener('click', async () => {
+        if (!window.confirm('Yakin hapus modul ini?')) return;
+        button.disabled = true;
+        try {
+          await apiPost('manage_modul', localStorage.getItem(TOKEN_KEY), { sub_action: 'delete', modul_id: button.dataset.deleteModul });
+          await loadModules(false);
+        } catch (error) {
+          setMessage(document.getElementById('app-message'), `Modul tidak dapat dihapus: ${error.message}`, 'error');
+          button.disabled = false;
+        }
+      }));
+    } catch (error) {
+      managedModules = [];
+      container.innerHTML = `<div class="notice error">${esc(`Daftar modul tidak dapat dimuat: ${error.message}`)}</div>`;
+    }
+  }
+
+  function youtubeVideoId(url) {
+    try {
+      const parsed = new URL(url);
+      let candidate = '';
+      if (parsed.hostname === 'youtu.be' || parsed.hostname === 'www.youtu.be') candidate = parsed.pathname.slice(1);
+      else if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com'].includes(parsed.hostname)) {
+        candidate = parsed.searchParams.get('v') || (parsed.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/) || [])[1] || '';
+      }
+      return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function beginModuleEdit(item) {
+    const form = document.getElementById('modul-form');
+    if (!form) return;
+    form.elements.modul_id.value = item.modul_id || '';
+    form.elements.judul.value = item.judul || '';
+    form.elements.kategori.value = item.kategori || 'Umum';
+    form.elements.tipe.value = item.tipe || 'FILE';
+    form.elements.url.value = item.url || '';
+    form.elements.deskripsi.value = item.deskripsi || '';
+    form.querySelector('button[type="submit"]').textContent = 'Simpan perubahan';
+    form.querySelector('[data-cancel-modul]').hidden = false;
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetModuleForm() {
+    const form = document.getElementById('modul-form');
+    if (!form) return;
+    form.reset();
+    form.elements.modul_id.value = '';
+    form.querySelector('button[type="submit"]').textContent = 'Tambah modul';
+    form.querySelector('[data-cancel-modul]').hidden = true;
   }
 
   async function loadPublicSummary() {
@@ -517,6 +721,7 @@
           loadCash();
           loadSettings();
           loadUsers();
+          loadModules(false);
         }
       }
     } catch (error) {
@@ -545,6 +750,8 @@
   }
 
   async function loadDashboard() {
+    loadKegiatan();
+    loadModules(false);
     try {
       const result = await apiPost('get_stok', localStorage.getItem(TOKEN_KEY), {});
       const data = payloadOf(result);
@@ -911,17 +1118,31 @@
       const sentKey = `ml_reminder_${day}_${currentTime}`;
       if (localStorage.getItem(sentKey)) return;
       localStorage.setItem(sentKey, '1');
-      try {
-        const registration = await navigator.serviceWorker.ready;
-        if (registration.active) {
-          registration.active.postMessage({ type: 'SHOW_REMINDER', message: 'Saatnya mencatat kegiatan usaha budidaya hari ini.' });
-        } else {
-          await registration.showNotification('Maggot & Lele', { body: 'Saatnya mencatat kegiatan usaha budidaya hari ini.', icon: './icons/icon-192.png' });
-        }
-      } catch (error) {
-        console.error('Pengingat tidak dapat ditampilkan:', error);
-      }
+      triggerLocalNotif();
     }, 15000);
+  }
+
+  async function triggerLocalNotif() {
+    if ('vibrate' in navigator) navigator.vibrate([200, 100, 200, 100, 300]);
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const options = {
+        body: 'Saatnya mencatat kegiatan usaha budidaya hari ini.',
+        icon: './icons/icon-192.png',
+        badge: './icons/icon-192.png',
+        vibrate: [200, 100, 200, 100, 300],
+        requireInteraction: true,
+        tag: 'pengingat-maggot-lele',
+        data: { url: './app.html' }
+      };
+      if (registration.active) {
+        registration.active.postMessage({ type: 'SHOW_REMINDER', message: options.body, options });
+      } else {
+        await registration.showNotification('BSF & CATFISH FARM', options);
+      }
+    } catch (error) {
+      console.error('Pengingat tidak dapat ditampilkan:', error);
+    }
   }
 
   async function enableNotifications() {
@@ -990,6 +1211,7 @@
     const production = data.produksi || {};
     const finance = data.keuangan || {};
     const summaryFields = [
+      ['Saldo awal', formatCurrency(finance.saldo_awal)],
       ['Penjualan', formatCurrency(finance.penjualan)],
       ['Kas masuk', formatCurrency(finance.kas_masuk)],
       ['Kas keluar', formatCurrency(finance.kas_keluar)],
@@ -999,12 +1221,46 @@
     document.getElementById('report-summary').innerHTML = summaryFields.map(([label, value]) =>
       `<article class="card metric"><span class="metric-label">${esc(label)}</span><strong class="metric-value">${esc(value)}</strong></article>`
     ).join('');
+    const printedAt = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short'
+    }).format(new Date());
+    document.getElementById('report-period-label').textContent = data.periode && data.periode.label || '—';
+    document.getElementById('report-unit-label').textContent = String(data.unit || 'SEMUA') === 'SEMUA' ? 'Semua unit' : String(data.unit);
+    document.getElementById('report-print-time').textContent = printedAt;
+    const financeRows = [
+      ['Saldo Awal', finance.saldo_awal, false],
+      ['Total Penjualan', finance.penjualan, false],
+      ['Kas Masuk', finance.kas_masuk, false],
+      ['Kas Keluar', finance.kas_keluar, false],
+      ['Laba/Rugi', finance.laba_rugi, false],
+      ['Saldo Akhir', finance.saldo_akhir, true]
+    ];
+    document.getElementById('report-finance-rows').innerHTML = financeRows.map(([label, value, total]) =>
+      `<tr${total ? ' class="total"' : ''}><td>${esc(label)}</td><td>${esc(formatCurrency(value))}</td></tr>`
+    ).join('');
+    const productionRows = [
+      ['Sampah Masuk', formatNumber(production.sampah_masuk_kg, 'kg')],
+      ['Telur Tetas', formatNumber(production.telur_tetas_gram, 'gram')],
+      ['Panen Maggot Segar', formatNumber(production.panen_maggot_segar_kg, 'kg')],
+      ['Hasil Kering', formatNumber(production.hasil_maggot_kering_kg, 'kg')],
+      ['Pakan Pelet', formatNumber(production.pakan_pelet_kg, 'kg')],
+      ['Pakan Maggot Segar', formatNumber(production.pakan_maggot_segar_kg, 'kg')],
+      ['Pakan Maggot Kering', formatNumber(production.pakan_maggot_kering_kg, 'kg')],
+      ['Panen Lele', `${formatNumber(production.panen_lele_kg, 'kg')} · ${formatNumber(production.panen_lele_ekor, 'ekor')}`],
+      ['Kematian & Persentase', `${formatNumber(production.kematian_ekor, 'ekor')} · ${formatNumber(production.persen_kematian, '%')}`]
+    ];
+    arrayFrom(data, ['stok_akhir']).forEach(item => {
+      productionRows.push([`Stok akhir — ${item.label || item.item || 'Item'}`, formatNumber(item.qty, item.satuan || '')]);
+    });
+    document.getElementById('report-production-rows').innerHTML = productionRows.map(([label, value]) =>
+      `<tr><td>${esc(label)}</td><td>${esc(value)}</td></tr>`
+    ).join('');
     renderChart(arrayFrom(data, ['grafik_harian']));
 
-    const productionRows = Object.entries(production).map(([key, value]) => ({ kelompok: 'Produksi', item: key, jumlah: value }));
-    const financeRows = Object.entries(finance).map(([key, value]) => ({ kelompok: 'Keuangan', item: key, jumlah: value }));
-    const stockRows = arrayFrom(data, ['stok_akhir']).map(item => ({ kelompok: 'Stok akhir', item: item.label || item.item, jumlah: `${item.qty} ${item.satuan || ''}` }));
-    const rows = productionRows.concat(financeRows, stockRows);
+    const productionItems = Object.entries(production).map(([key, value]) => ({ kelompok: 'Produksi', item: key, jumlah: value }));
+    const financeItems = Object.entries(finance).map(([key, value]) => ({ kelompok: 'Keuangan', item: key, jumlah: value }));
+    const stockItems = arrayFrom(data, ['stok_akhir']).map(item => ({ kelompok: 'Stok akhir', item: item.label || item.item, jumlah: `${item.qty} ${item.satuan || ''}` }));
+    const rows = productionItems.concat(financeItems, stockItems);
     if (!rows.length) {
       document.getElementById('report-table').innerHTML = '<div class="empty">Tidak ada data pada periode ini.</div>';
       return;
@@ -1070,6 +1326,10 @@
     document.getElementById('report-form')?.addEventListener('submit', loadReport);
     document.getElementById('print-report')?.addEventListener('click', () => window.print());
     document.getElementById('download-csv')?.addEventListener('click', downloadCsv);
+    document.querySelectorAll('[data-kegiatan-form]').forEach(form => form.addEventListener('submit', submitKegiatan));
+    document.querySelectorAll('[data-cancel-kegiatan]').forEach(button => button.addEventListener('click', resetKegiatanForm));
+    document.querySelectorAll('[data-modul-form]').forEach(form => form.addEventListener('submit', submitModule));
+    document.querySelectorAll('[data-cancel-modul]').forEach(button => button.addEventListener('click', resetModuleForm));
     document.getElementById('cancel-user-edit')?.addEventListener('click', () => {
       resetUserEditor(document.getElementById('user-form'));
     });
@@ -1141,6 +1401,7 @@
     if (document.body.dataset.page === 'public') {
       initInstallButton();
       loadPublicSummary();
+      loadModules(true);
     }
     if (document.body.dataset.page === 'login') {
       initLoginPage();
@@ -1149,6 +1410,7 @@
       bindAppEvents();
       updateConditionalFields();
       defaultReportValues();
+      resetKegiatanForm();
       checkSession();
     }
   }

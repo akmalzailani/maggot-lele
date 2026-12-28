@@ -1,7 +1,7 @@
 {
-  "name": "Sistem Pencatatan Maggot BSF & Lele Karang Taruna",
-  "short_name": "Maggot Lele",
-  "description": "Pencatatan usaha budidaya maggot BSF dan lele Karang Taruna.",
+  "name": "BSF & CATFISH FARM",
+  "short_name": "BSF & Catfish",
+  "description": "Sistem pencatatan usaha budidaya maggot BSF dan lele.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

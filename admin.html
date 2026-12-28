@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f172a">
-  <meta name="description" content="Dashboard administrator usaha maggot BSF dan lele Karang Taruna.">
-  <title>Dashboard Admin | Maggot & Lele</title>
+  <meta name="description" content="Dashboard administrator BSF & CATFISH FARM.">
+  <title>Dashboard Admin | BSF &amp; CATFISH FARM</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="stylesheet" href="./style.css">
@@ -13,7 +13,7 @@
 <body data-page="admin">
   <header class="app-header admin-app-header topbar">
     <div class="header-inner">
-      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>Dashboard Admin</h1><p id="user-greeting">Administrasi usaha</p></div></div>
+      <div class="brand"><img src="./icons/icon-192.png" alt=""><div><h1>BSF &amp; CATFISH FARM</h1><p id="user-greeting">Dashboard Admin</p></div></div>
       <div class="header-actions">
         <div class="clock" data-clock>--:--:--<span>WIB · memuat waktu</span></div>
         <button id="btnLogout" type="button" class="btn btn-sm btn-logout" aria-label="Keluar dari akun">Keluar</button>
@@ -58,12 +58,12 @@
       </section>
 
       <section class="tabs" data-tab-panel="laporan" hidden>
-        <h2 class="page-title">Laporan</h2>
-        <p class="page-subtitle">Rekap usaha berdasarkan periode dan unit.</p>
+        <h2 class="page-title no-print">Laporan</h2>
+        <p class="page-subtitle no-print">Rekap usaha berdasarkan periode dan unit.</p>
 
         <article class="card">
-          <h2>Laporan & ekspor</h2>
-          <form id="report-form">
+          <h2 class="no-print">Laporan & ekspor</h2>
+          <form id="report-form" class="no-print">
             <div class="form-grid">
               <div class="field"><label for="report-period">Periode</label><select id="report-period" name="periode"><option value="harian">Harian</option><option value="mingguan">Mingguan (Senin–Minggu)</option><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option><option value="rentang">Rentang tanggal</option></select></div>
               <div class="field"><label for="report-unit">Unit</label><select id="report-unit" name="unit"><option value="">Semua unit</option><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option><option value="KAS">Kas</option></select></div>
@@ -75,9 +75,21 @@
             </div>
             <div class="actions"><button class="btn" type="submit">Tampilkan laporan</button><button class="btn btn-outline" type="button" id="print-report">Cetak / PDF</button><button class="btn btn-secondary" type="button" id="download-csv">Unduh CSV</button></div>
           </form>
-          <div class="grid" id="report-summary" style="margin-top:14px"><div class="empty">Pilih filter untuk memuat laporan.</div></div>
-          <h3>Grafik aktivitas</h3><div class="chart" id="report-chart"><div class="empty">Belum ada data grafik.</div></div>
-          <h3>Detail laporan</h3><div class="table-wrap" id="report-table"><div class="empty">Data laporan akan muncul di sini.</div></div>
+          <div class="grid no-print" id="report-summary" style="margin-top:14px"><div class="empty">Pilih filter untuk memuat laporan.</div></div>
+          <div id="laporanPrintArea">
+            <header class="report-kop">
+              <h1>Laporan Usaha Budidaya Maggot BSF &amp; Lele</h1>
+              <p>Periode: <span id="report-period-label">—</span></p>
+              <p>Unit: <span id="report-unit-label">—</span></p>
+              <p>Waktu cetak: <span id="report-print-time">—</span> WIB</p>
+            </header>
+            <h2>Ringkasan Keuangan</h2>
+            <div class="table-wrap"><table class="report-table"><thead><tr><th>Komponen</th><th>Nominal (Rp)</th></tr></thead><tbody id="report-finance-rows"></tbody></table></div>
+            <h2>Ringkasan Produksi &amp; Stok Akhir</h2>
+            <div class="table-wrap"><table class="report-table"><thead><tr><th>Komponen</th><th>Jumlah</th></tr></thead><tbody id="report-production-rows"></tbody></table></div>
+          </div>
+          <div class="no-print"><h3>Grafik aktivitas</h3><div class="chart" id="report-chart"><div class="empty">Belum ada data grafik.</div></div>
+          <h3>Detail laporan</h3><div class="table-wrap" id="report-table"><div class="empty">Data laporan akan muncul di sini.</div></div></div>
         </article>
       </section>
 
@@ -156,6 +168,21 @@
           <h3 style="margin-top:18px">Akun yang terdaftar</h3>
           <div class="list" id="user-list"><div class="empty">Memuat daftar pengguna…</div></div>
         </article>
+        <article class="card">
+          <h2>Modul Pembelajaran</h2>
+          <form id="modul-form" data-modul-form>
+            <input name="modul_id" type="hidden">
+            <div class="form-grid">
+              <div class="field"><label for="modul-title">Judul</label><input id="modul-title" name="judul" maxlength="150" required></div>
+              <div class="field"><label for="modul-category">Kategori</label><select id="modul-category" name="kategori"><option>Maggot BSF</option><option>Budidaya Lele</option><option>Umum</option></select></div>
+              <div class="field"><label for="modul-type">Tipe</label><select id="modul-type" name="tipe"><option value="YOUTUBE">YouTube</option><option value="FILE">File / dokumen</option></select></div>
+              <div class="field"><label for="modul-url">URL</label><input id="modul-url" name="url" type="url" inputmode="url" placeholder="https://" required></div>
+              <div class="field full"><label for="modul-description">Deskripsi singkat</label><textarea id="modul-description" name="deskripsi" maxlength="1000"></textarea></div>
+            </div>
+            <div class="actions"><button class="btn" type="submit">Tambah modul</button><button class="btn btn-outline" type="button" data-cancel-modul hidden>Batal</button></div>
+          </form>
+          <div class="list" id="modul-list"><div class="empty">Memuat modul…</div></div>
+        </article>
       </section>
 
       <section class="tabs" data-tab-panel="kolam-stok" hidden>
@@ -195,6 +222,21 @@
             <article class="card metric"><span class="metric-label">Pakan</span><strong class="metric-value" id="stock-feed">—</strong></article>
           </div>
           <div class="list" id="admin-recent-history"><div class="empty">Memuat riwayat…</div></div>
+        </article>
+        <article class="card">
+          <h2>Daftar Kegiatan</h2>
+          <form id="kegiatan-form" data-kegiatan-form>
+            <input name="kegiatan_id" type="hidden">
+            <div class="form-grid">
+              <div class="field"><label for="kegiatan-date">Tanggal</label><input id="kegiatan-date" name="tanggal" type="date" required></div>
+              <div class="field"><label for="kegiatan-title">Judul</label><input id="kegiatan-title" name="judul" maxlength="150" required></div>
+              <div class="field"><label for="kegiatan-unit">Unit</label><select id="kegiatan-unit" name="unit"><option value="MAGGOT">Maggot</option><option value="LELE">Lele</option><option value="UMUM">Umum</option></select></div>
+              <div class="field"><label for="kegiatan-status">Status</label><select id="kegiatan-status" name="status"><option value="RENCANA">Rencana</option><option value="SELESAI">Selesai</option></select></div>
+              <div class="field full"><label for="kegiatan-description">Deskripsi</label><textarea id="kegiatan-description" name="deskripsi" maxlength="1000"></textarea></div>
+            </div>
+            <div class="actions"><button class="btn" type="submit">Tambah kegiatan</button><button class="btn btn-outline" type="button" data-cancel-kegiatan hidden>Batal</button></div>
+          </form>
+          <div class="list" id="kegiatan-list"><div class="empty">Memuat kegiatan…</div></div>
         </article>
       </section>
     </div>
