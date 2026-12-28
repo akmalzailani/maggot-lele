@@ -73,7 +73,7 @@
     try {
       await apiPost('manage_modul', localStorage.getItem(TOKEN_KEY), Object.assign(data, { sub_action: editing ? 'update' : 'add' }));
       resetModuleForm();
-      await loadModules(false);
+      await loadModules();
       setMessage(document.getElementById('app-message'), `Modul berhasil ${editing ? 'diperbarui' : 'ditambahkan'}.`, 'success');
     } catch (error) {
       setMessage(document.getElementById('app-message'), `Modul tidak dapat disimpan: ${error.message}`, 'error');
@@ -388,13 +388,11 @@
     form.elements.tanggal.value = date;
   }
 
-  async function loadModules(publicView) {
+  async function loadModules() {
     const container = document.getElementById('modul-list');
     if (!container) return;
     try {
-      const response = publicView
-        ? await apiGet('list_modul')
-        : await apiPost('list_modul', localStorage.getItem(TOKEN_KEY), {});
+      const response = await apiGet('list_modul');
       managedModules = arrayFrom(payloadOf(response), ['modul']);
       if (!managedModules.length) {
         container.innerHTML = '<div class="empty">Belum ada modul pembelajaran.</div>';
@@ -426,7 +424,7 @@
         button.disabled = true;
         try {
           await apiPost('manage_modul', localStorage.getItem(TOKEN_KEY), { sub_action: 'delete', modul_id: button.dataset.deleteModul });
-          await loadModules(false);
+          await loadModules();
         } catch (error) {
           setMessage(document.getElementById('app-message'), `Modul tidak dapat dihapus: ${error.message}`, 'error');
           button.disabled = false;
@@ -763,7 +761,7 @@
           loadCash();
           loadSettings();
           loadUsers();
-          loadModules(false);
+          loadModules();
         }
       }
     } catch (error) {
@@ -793,7 +791,7 @@
 
   async function loadDashboard() {
     loadKegiatan();
-    loadModules(false);
+    loadModules();
     try {
       const result = await apiPost('get_stok', localStorage.getItem(TOKEN_KEY), {});
       const data = payloadOf(result);
@@ -1717,7 +1715,7 @@
     if (document.body.dataset.page === 'public') {
       initInstallButton();
       loadPublicSummary();
-      loadModules(true);
+      loadModules();
     }
     if (document.body.dataset.page === 'login') {
       initLoginPage();
