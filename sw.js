@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'maggot-lele-ui-v14';
+const CACHE_NAME = 'maggot-lele-ui-v16';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -54,7 +54,7 @@ self.addEventListener('message', event => {
       tag: 'pengingat-maggot-lele',
       data: { url: './app.html' }
     }, event.data.options || {});
-    event.waitUntil(self.registration.showNotification('BSF & CATFISH FARM', options));
+    event.waitUntil(self.registration.showNotification(event.data.title || 'BSF & CATFISH FARM', options));
   }
 });
 

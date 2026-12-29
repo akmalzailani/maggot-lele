@@ -17,6 +17,9 @@
   let managedPonds = [];
   let managedCash = [];
   let reminderTimes = [];
+  let feedingSchedules = [];
+  const FEEDING_CACHE_KEY = 'ml_feeding_schedules_cache';
+  const DAY_LABELS = { 1: 'Sen', 2: 'Sel', 3: 'Rab', 4: 'Kam', 5: 'Jum', 6: 'Sab', 7: 'Min' };
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
@@ -230,7 +233,14 @@
 
   function setMessage(target, text, type) {
     if (!target) return;
-    target.innerHTML = text ? `<div class="notice ${esc(type || 'info')}" role="status">${esc(text)}</div>` : '';
+    if (!text) {
+      target.innerHTML = '';
+      return;
+    }
+    target.innerHTML = `<div class="notice ${esc(type || 'info')}" role="status"><span>${esc(text)}</span><button class="notice-close" type="button" aria-label="Tutup pesan">&times;</button></div>`;
+    target.querySelector('.notice-close')?.addEventListener('click', () => {
+      target.innerHTML = '';
+    });
   }
 
   function startClock() {
@@ -247,6 +257,7 @@
       clockElements.forEach(element => {
         element.innerHTML = `${esc(formatter.format(now))}<span>${esc(dateFormatter.format(now))} · WIB</span>`;
       });
+      updateNextFeedingBanner(now);
     };
     tick();
     window.setInterval(tick, 1000);
@@ -771,6 +782,15 @@
       currentUser.wajib_ganti_pw = currentUser.wajib_ganti_pw === true || currentUser.wajib_ganti_pw === 'true';
       currentUser.loginRole = currentUser.role;
       localStorage.setItem(USER_KEY, JSON.stringify(currentUser));
+      const publicSettings = response.settings_public || data.settings_public || null;
+      if (publicSettings) {
+        if (Array.isArray(publicSettings.jadwal_pakan)) {
+          setFeedingSchedules(publicSettings.jadwal_pakan);
+        }
+        if (publicSettings.jadwal_notif_jam) {
+          setReminderTimes(publicSettings.jadwal_notif_jam);
+        }
+      }
       const isAdmin = currentUser.role === 'admin';
       document.getElementById('user-greeting').textContent = `${currentUser.username || currentUser.nama || 'Pengguna'} · ${isAdmin ? 'Admin' : 'Petugas'}`;
       document.getElementById('bottom-nav').hidden = currentUser.wajib_ganti_pw;
@@ -807,6 +827,7 @@
       if (tab === 'kolam-stok') loadDashboard();
       if (tab === 'laporan') loadReport();
       if (tab === 'pengaturan') {
+        loadFeedingSchedules();
         loadSettings();
         loadUsers();
       }
@@ -817,6 +838,7 @@
   async function loadDashboard() {
     loadKegiatan();
     loadModules();
+    loadFeedingSchedules();
     try {
       const result = await apiPost('get_stok', localStorage.getItem(TOKEN_KEY), {});
       const data = payloadOf(result);
@@ -886,6 +908,16 @@
     document.querySelectorAll('#pond-select, [data-adjust-pond] select').forEach(select => {
       select.innerHTML = options;
     });
+    const feedingPond = document.getElementById('feeding-pond');
+    if (feedingPond) {
+      const currentValue = feedingPond.value;
+      feedingPond.innerHTML = `<option value="">Semua kolam</option>${active.map(pond => {
+        const id = pond.kolam_id || pond.id || pond.pond_id || pond.nama;
+        const name = pond.nama_kolam || pond.nama || pond.name || `Kolam ${id}`;
+        return `<option value="${esc(id)}">${esc(name)}</option>`;
+      }).join('')}`;
+      feedingPond.value = currentValue;
+    }
     const list = document.getElementById('pond-list-admin');
     if (list) {
       list.innerHTML = ponds.length ? ponds.map(pond => {
@@ -1455,6 +1487,331 @@
     scheduleNotifications();
   }
 
+  function normalizeDaysArray(value) {
+    const raw = Array.isArray(value) ? value : String(value || '1,2,3,4,5,6,7').split(/[,\s]+/);
+    const nums = [];
+    raw.forEach(item => {
+      const n = Number(String(item).trim());
+      if (n >= 1 && n <= 7 && !nums.includes(n)) nums.push(n);
+    });
+    nums.sort((a, b) => a - b);
+    return nums;
+  }
+
+  function formatDaysLabel(value) {
+    const nums = normalizeDaysArray(value);
+    const key = nums.join(',');
+    if (!nums.length || key === '1,2,3,4,5,6,7') return 'Setiap hari';
+    if (key === '1,2,3,4,5') return 'Sen–Jum';
+    if (key === '6,7') return 'Sab–Min';
+    return nums.map(n => DAY_LABELS[n] || n).join(', ');
+  }
+
+  function setFeedingSchedules(list) {
+    feedingSchedules = Array.isArray(list) ? list.slice() : [];
+    try {
+      localStorage.setItem(FEEDING_CACHE_KEY, JSON.stringify(feedingSchedules));
+    } catch (error) {
+      // Abaikan jika storage penuh
+    }
+    renderFeedingSchedules();
+    updateNextFeedingBanner();
+    scheduleNotifications();
+  }
+
+  function loadCachedFeedingSchedules() {
+    try {
+      const raw = localStorage.getItem(FEEDING_CACHE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        feedingSchedules = parsed;
+        renderFeedingSchedules();
+        updateNextFeedingBanner();
+      }
+    } catch (error) {
+      localStorage.removeItem(FEEDING_CACHE_KEY);
+    }
+  }
+
+  function getPondDisplayName(kolamId) {
+    if (!kolamId) return '';
+    const pond = managedPonds.find(item => String(item.kolam_id) === String(kolamId));
+    return pond ? (pond.nama_kolam || kolamId) : kolamId;
+  }
+
+  function wibWeekday(date) {
+    const ymd = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(date);
+    const parts = ymd.split('-').map(Number);
+    const jsDay = new Date(parts[0], parts[1] - 1, parts[2]).getDay();
+    return jsDay === 0 ? 7 : jsDay;
+  }
+
+  function getNextFeedingSchedule(now) {
+    const active = feedingSchedules.filter(item => item && item.aktif !== false && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(item.jam || '')));
+    if (!active.length) return null;
+    const ref = now || new Date();
+    const parts = wibTimeParts(ref);
+    const nowMinutes = Number(parts.hour) * 60 + Number(parts.minute);
+    const todayWeekday = wibWeekday(ref);
+    let best = null;
+    for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+      const targetWeekday = ((todayWeekday - 1 + dayOffset) % 7) + 1;
+      for (const item of active) {
+        const days = normalizeDaysArray(item.hari);
+        if (days.length && !days.includes(targetWeekday)) continue;
+        const [hh, mm] = String(item.jam).split(':').map(Number);
+        const schedMinutes = hh * 60 + mm;
+        const diff = dayOffset * 1440 + (schedMinutes - nowMinutes);
+        if (diff < 0) continue;
+        if (!best || diff < best.minutesUntil) {
+          best = { item, minutesUntil: diff, dayOffset, dayLabel: dayOffset === 0 ? 'Hari ini' : (dayOffset === 1 ? 'Besok' : DAY_LABELS[targetWeekday]) };
+        }
+      }
+      if (best) break;
+    }
+    return best;
+  }
+
+  function formatCountdown(minutesUntil) {
+    if (minutesUntil === 0) return 'Sekarang!';
+    if (minutesUntil < 60) return `dalam ${minutesUntil} menit`;
+    const hours = Math.floor(minutesUntil / 60);
+    const mins = minutesUntil % 60;
+    if (hours < 24) return mins ? `dalam ${hours} jam ${mins} mnt` : `dalam ${hours} jam`;
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return remHours ? `dalam ${days} hari ${remHours} jam` : `dalam ${days} hari`;
+  }
+
+  function updateNextFeedingBanner(now) {
+    const banners = [
+      document.getElementById('next-feeding-banner-admin'),
+      document.getElementById('next-feeding-banner-app')
+    ].filter(Boolean);
+    if (!banners.length) return;
+    const next = getNextFeedingSchedule(now);
+    banners.forEach(banner => {
+      if (!next) {
+        banner.hidden = true;
+        return;
+      }
+      banner.hidden = false;
+      const meta = [next.item.label, `${next.dayLabel} ${next.item.jam} WIB`].filter(Boolean).join(' · ');
+      banner.innerHTML = `<div><strong>Jadwal berikutnya:</strong> ${esc(meta)}</div><span class="next-feeding-countdown">${esc(formatCountdown(next.minutesUntil))}</span>`;
+    });
+  }
+
+  function renderFeedingSchedules() {
+    const adminList = document.getElementById('feeding-schedule-list');
+    if (adminList) {
+      if (!feedingSchedules.length) {
+        adminList.innerHTML = '<div class="empty">Belum ada jadwal memberi pakan. Tambahkan jadwal di atas.</div>';
+      } else {
+        adminList.innerHTML = feedingSchedules.map(item => {
+          const active = item.aktif !== false;
+          const unitBadge = item.unit === 'MAGGOT' ? 'badge-maggot' : 'badge-unit';
+          const details = [
+            item.kolam_id ? `Kolam ${getPondDisplayName(item.kolam_id)}` : '',
+            item.jenis_pakan ? `Pakan: ${item.jenis_pakan}` : '',
+            item.dosis ? `Takaran: ${item.dosis}` : ''
+          ].filter(Boolean).join(' · ');
+          return `<article class="schedule-card${active ? '' : ' is-inactive'}">
+            <div class="schedule-main">
+              <div class="schedule-time">${esc(item.jam)}<small>WIB</small></div>
+              <div class="schedule-info">
+                <strong>${esc(item.label)}</strong>
+                ${details ? `<small>${esc(details)}</small>` : ''}
+                ${item.pesan ? `<p>${esc(item.pesan)}</p>` : ''}
+                <div class="schedule-meta">
+                  <span class="badge ${unitBadge}">${esc(item.unit || 'LELE')}</span>
+                  <span class="badge badge-days">${esc(formatDaysLabel(item.hari))}</span>
+                  <span class="badge ${active ? 'badge-active' : 'badge-inactive'}">${active ? 'AKTIF' : 'NONAKTIF'}</span>
+                </div>
+              </div>
+            </div>
+            <div class="schedule-actions">
+              <button class="btn btn-small btn-outline" type="button" data-toggle-feeding="${esc(item.jadwal_id)}">${active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+              <button class="btn btn-small btn-secondary" type="button" data-edit-feeding="${esc(item.jadwal_id)}">Edit</button>
+              <button class="btn btn-small btn-danger" type="button" data-delete-feeding="${esc(item.jadwal_id)}">Hapus</button>
+            </div>
+          </article>`;
+        }).join('');
+        adminList.querySelectorAll('[data-edit-feeding]').forEach(btn => btn.addEventListener('click', () => {
+          const item = feedingSchedules.find(entry => String(entry.jadwal_id) === btn.dataset.editFeeding);
+          if (item) beginFeedingEdit(item);
+        }));
+        adminList.querySelectorAll('[data-toggle-feeding]').forEach(btn => btn.addEventListener('click', () => {
+          toggleFeedingSchedule(btn.dataset.toggleFeeding, btn);
+        }));
+        adminList.querySelectorAll('[data-delete-feeding]').forEach(btn => btn.addEventListener('click', () => {
+          deleteFeedingSchedule(btn.dataset.deleteFeeding, btn);
+        }));
+      }
+    }
+
+    const petugasList = document.getElementById('petugas-feeding-schedule-list');
+    if (petugasList) {
+      const activeItems = feedingSchedules.filter(item => item && item.aktif !== false);
+      if (!activeItems.length) {
+        petugasList.innerHTML = '<div class="empty">Admin belum menambahkan jadwal pakan aktif.</div>';
+      } else {
+        petugasList.innerHTML = activeItems.map(item => {
+          const unitBadge = item.unit === 'MAGGOT' ? 'badge-maggot' : 'badge-unit';
+          const details = [
+            item.kolam_id ? `Kolam ${getPondDisplayName(item.kolam_id)}` : '',
+            item.jenis_pakan ? `Pakan: ${item.jenis_pakan}` : '',
+            item.dosis ? `Takaran: ${item.dosis}` : ''
+          ].filter(Boolean).join(' · ');
+          return `<article class="schedule-card">
+            <div class="schedule-main">
+              <div class="schedule-time">${esc(item.jam)}<small>WIB</small></div>
+              <div class="schedule-info">
+                <strong>${esc(item.label)}</strong>
+                ${details ? `<small>${esc(details)}</small>` : ''}
+                ${item.pesan ? `<p>${esc(item.pesan)}</p>` : ''}
+                <div class="schedule-meta">
+                  <span class="badge ${unitBadge}">${esc(item.unit || 'LELE')}</span>
+                  <span class="badge badge-days">${esc(formatDaysLabel(item.hari))}</span>
+                </div>
+              </div>
+            </div>
+          </article>`;
+        }).join('');
+      }
+    }
+  }
+
+  async function loadFeedingSchedules() {
+    if (!document.getElementById('feeding-schedule-list') && !document.getElementById('petugas-feeding-schedule-list')) return;
+    try {
+      const response = await apiPost('list_jadwal_pakan', localStorage.getItem(TOKEN_KEY), {});
+      const list = arrayFrom(payloadOf(response), ['jadwal']);
+      setFeedingSchedules(list);
+    } catch (error) {
+      if (!feedingSchedules.length) {
+        const msg = `<div class="empty">Jadwal pakan belum dapat dimuat: ${esc(error.message)}</div>`;
+        const adminList = document.getElementById('feeding-schedule-list');
+        const petugasList = document.getElementById('petugas-feeding-schedule-list');
+        if (adminList) adminList.innerHTML = msg;
+        if (petugasList) petugasList.innerHTML = msg;
+      }
+    }
+  }
+
+  function updateFeedingFields() {
+    const unitSelect = document.getElementById('feeding-unit');
+    const pondField = document.querySelector('[data-feeding-pond]');
+    const pondSelect = document.getElementById('feeding-pond');
+    if (unitSelect && pondField) {
+      const showPond = unitSelect.value === 'LELE';
+      pondField.hidden = !showPond;
+      if (pondSelect) pondSelect.disabled = !showPond;
+    }
+  }
+
+  function setFeedingDayCheckboxes(days) {
+    const selected = normalizeDaysArray(days);
+    document.querySelectorAll('#feeding-days input[name="hari"]').forEach(input => {
+      input.checked = selected.includes(Number(input.value));
+    });
+  }
+
+  function beginFeedingEdit(item) {
+    const form = document.getElementById('feeding-schedule-form');
+    if (!form) return;
+    form.elements.jadwal_id.value = item.jadwal_id || '';
+    form.elements.jam.value = item.jam || '';
+    form.elements.label.value = item.label || '';
+    form.elements.unit.value = item.unit || 'LELE';
+    updateFeedingFields();
+    if (form.elements.kolam_id) form.elements.kolam_id.value = item.kolam_id || '';
+    form.elements.jenis_pakan.value = item.jenis_pakan || '';
+    form.elements.dosis.value = item.dosis || '';
+    form.elements.pesan.value = item.pesan || '';
+    form.elements.aktif.checked = item.aktif !== false;
+    setFeedingDayCheckboxes(item.hari);
+    document.getElementById('feeding-form-submit').textContent = 'Simpan perubahan';
+    document.getElementById('cancel-feeding-edit').hidden = false;
+    form.elements.jam.focus();
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function resetFeedingForm() {
+    const form = document.getElementById('feeding-schedule-form');
+    if (!form) return;
+    form.reset();
+    form.elements.jadwal_id.value = '';
+    form.elements.aktif.checked = true;
+    setFeedingDayCheckboxes('1,2,3,4,5,6,7');
+    document.getElementById('feeding-form-submit').textContent = 'Tambah jadwal';
+    document.getElementById('cancel-feeding-edit').hidden = true;
+    updateFeedingFields();
+  }
+
+  async function submitFeedingSchedule(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = document.getElementById('feeding-form-submit');
+    const selectedDays = Array.from(form.querySelectorAll('#feeding-days input[name="hari"]:checked')).map(input => Number(input.value));
+    if (!selectedDays.length) {
+      setMessage(document.getElementById('app-message'), 'Pilih minimal satu hari aktif untuk jadwal pakan.', 'warning');
+      return;
+    }
+    const data = formValues(form);
+    const editing = Boolean(data.jadwal_id);
+    data.hari = selectedDays.join(',');
+    data.aktif = Boolean(form.elements.aktif.checked);
+    data.sub_action = editing ? 'update' : 'add';
+    button.disabled = true;
+    try {
+      const response = await apiPost('manage_jadwal_pakan', localStorage.getItem(TOKEN_KEY), data);
+      const list = arrayFrom(payloadOf(response), ['jadwal']);
+      if (list.length || Array.isArray(payloadOf(response).jadwal)) setFeedingSchedules(list);
+      else await loadFeedingSchedules();
+      resetFeedingForm();
+      setMessage(document.getElementById('app-message'), `Jadwal pakan berhasil ${editing ? 'diperbarui' : 'ditambahkan'}.`, 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Jadwal pakan belum tersimpan: ${error.message}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function toggleFeedingSchedule(jadwalId, button) {
+    button.disabled = true;
+    try {
+      const response = await apiPost('manage_jadwal_pakan', localStorage.getItem(TOKEN_KEY), {
+        sub_action: 'toggle', jadwal_id: jadwalId
+      });
+      const list = arrayFrom(payloadOf(response), ['jadwal']);
+      if (list.length || Array.isArray(payloadOf(response).jadwal)) setFeedingSchedules(list);
+      else await loadFeedingSchedules();
+      setMessage(document.getElementById('app-message'), response.message || 'Status jadwal berhasil diperbarui.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Status jadwal tidak dapat diubah: ${error.message}`, 'error');
+      button.disabled = false;
+    }
+  }
+
+  async function deleteFeedingSchedule(jadwalId, button) {
+    if (!window.confirm('Yakin hapus jadwal memberi pakan ini?')) return;
+    button.disabled = true;
+    try {
+      const response = await apiPost('manage_jadwal_pakan', localStorage.getItem(TOKEN_KEY), {
+        sub_action: 'delete', jadwal_id: jadwalId
+      });
+      const list = arrayFrom(payloadOf(response), ['jadwal']);
+      setFeedingSchedules(list);
+      setMessage(document.getElementById('app-message'), 'Jadwal pakan berhasil dihapus.', 'success');
+    } catch (error) {
+      setMessage(document.getElementById('app-message'), `Jadwal pakan tidak dapat dihapus: ${error.message}`, 'error');
+      button.disabled = false;
+    }
+  }
+
   async function loadSettings() {
     if (!currentUser || currentUser.role !== 'admin' || document.body.dataset.page !== 'admin') return;
     try {
@@ -1477,39 +1834,59 @@
   }
 
   function scheduleNotifications() {
-    if (!reminderTimes.length || !('Notification' in window)) return;
+    if (!('Notification' in window)) return;
+    const hasSchedules = feedingSchedules.some(item => item && item.aktif !== false);
+    if (!hasSchedules && !reminderTimes.length) return;
     window.clearInterval(window.__mlReminderTimer);
     window.__mlReminderTimer = window.setInterval(async () => {
       if (Notification.permission !== 'granted') return;
       const now = new Date();
       const parts = wibTimeParts(now);
       const currentTime = `${parts.hour}:${parts.minute}`;
-      if (!reminderTimes.includes(currentTime)) return;
       const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+      const todayWeekday = wibWeekday(now);
+      const activeItems = feedingSchedules.filter(item => item && item.aktif !== false);
+      if (activeItems.length) {
+        activeItems.forEach(item => {
+          if (item.jam !== currentTime) return;
+          const days = normalizeDaysArray(item.hari);
+          if (days.length && !days.includes(todayWeekday)) return;
+          const sentKey = `ml_reminder_${day}_${item.jadwal_id}_${currentTime}`;
+          if (localStorage.getItem(sentKey)) return;
+          localStorage.setItem(sentKey, '1');
+          const bodyParts = [item.label];
+          if (item.jenis_pakan) bodyParts.push(item.jenis_pakan);
+          if (item.dosis) bodyParts.push(item.dosis);
+          const message = `${bodyParts.join(' · ')}${item.pesan ? ` — ${item.pesan}` : ''}`;
+          triggerLocalNotif(`Waktunya ${item.label} (${item.jam} WIB)`, message, `jadwal-${item.jadwal_id}`);
+        });
+        return;
+      }
+      if (!reminderTimes.includes(currentTime)) return;
       const sentKey = `ml_reminder_${day}_${currentTime}`;
       if (localStorage.getItem(sentKey)) return;
       localStorage.setItem(sentKey, '1');
-      triggerLocalNotif();
+      triggerLocalNotif('BSF & CATFISH FARM', 'Saatnya mencatat kegiatan usaha budidaya hari ini.', 'pengingat-maggot-lele');
     }, 15000);
   }
 
-  async function triggerLocalNotif() {
+  async function triggerLocalNotif(title, message, tag) {
     if ('vibrate' in navigator) navigator.vibrate([200, 100, 200, 100, 300]);
     try {
       const registration = await navigator.serviceWorker.ready;
       const options = {
-        body: 'Saatnya mencatat kegiatan usaha budidaya hari ini.',
+        body: message || 'Saatnya mencatat kegiatan usaha budidaya hari ini.',
         icon: './icons/icon-192.png',
         badge: './icons/icon-192.png',
         vibrate: [200, 100, 200, 100, 300],
         requireInteraction: true,
-        tag: 'pengingat-maggot-lele',
+        tag: tag || 'pengingat-maggot-lele',
         data: { url: './app.html' }
       };
       if (registration.active) {
-        registration.active.postMessage({ type: 'SHOW_REMINDER', message: options.body, options });
+        registration.active.postMessage({ type: 'SHOW_REMINDER', title: title || 'BSF & CATFISH FARM', message: options.body, options });
       } else {
-        await registration.showNotification('BSF & CATFISH FARM', options);
+        await registration.showNotification(title || 'BSF & CATFISH FARM', options);
       }
     } catch (error) {
       console.error('Pengingat tidak dapat ditampilkan:', error);
@@ -1524,8 +1901,11 @@
     }
     try {
       const permission = await Notification.requestPermission();
+      const activeTimes = feedingSchedules.filter(item => item && item.aktif !== false).map(item => `${item.jam} (${item.label})`);
+      const fallbackTimes = reminderTimes.join(', ');
+      const label = activeTimes.length ? activeTimes.join(', ') : fallbackTimes;
       status.textContent = permission === 'granted'
-        ? (reminderTimes.length ? `Notifikasi aktif. Jadwal WIB: ${reminderTimes.join(', ')}.` : 'Notifikasi aktif. Admin belum mengatur jadwal pengingat.')
+        ? (label ? `Notifikasi aktif. Jadwal WIB: ${label}.` : 'Notifikasi aktif. Admin belum mengatur jadwal pengingat.')
         : 'Izin notifikasi belum diberikan. Ubah izin melalui pengaturan browser.';
       if (permission === 'granted') scheduleNotifications();
     } catch (error) {
@@ -1758,6 +2138,15 @@
       if (element) element.addEventListener('change', updateConditionalFields);
     });
     document.getElementById('enable-notifications')?.addEventListener('click', enableNotifications);
+    document.getElementById('feeding-schedule-form')?.addEventListener('submit', submitFeedingSchedule);
+    document.getElementById('cancel-feeding-edit')?.addEventListener('click', resetFeedingForm);
+    document.getElementById('feeding-unit')?.addEventListener('change', updateFeedingFields);
+    document.querySelectorAll('[data-days-preset]').forEach(button => button.addEventListener('click', () => {
+      const preset = button.dataset.daysPreset;
+      if (preset === 'all') setFeedingDayCheckboxes('1,2,3,4,5,6,7');
+      else if (preset === 'weekday') setFeedingDayCheckboxes('1,2,3,4,5');
+      else if (preset === 'weekend') setFeedingDayCheckboxes('6,7');
+    }));
     document.getElementById('report-form')?.addEventListener('submit', loadReport);
     document.getElementById('report-unit')?.addEventListener('change', () => loadReport());
     document.getElementById('print-report')?.addEventListener('click', () => window.print());
@@ -1853,6 +2242,8 @@
       bindAppEvents();
       updateConditionalFields();
       updateModuleFields();
+      updateFeedingFields();
+      loadCachedFeedingSchedules();
       defaultReportValues();
       resetKegiatanForm();
       resetCashEditor();

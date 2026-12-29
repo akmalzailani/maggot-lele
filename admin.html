@@ -187,7 +187,45 @@
 
       <section class="tabs" data-tab-panel="pengaturan" hidden>
         <h2 class="page-title">Pengaturan</h2>
-        <p class="page-subtitle">Atur informasi publik dan akun pengguna.</p>
+        <p class="page-subtitle">Atur jadwal pakan tetap, informasi publik, dan akun pengguna.</p>
+        <article class="card">
+          <h2>Jadwal Memberi Pakan (Tetap)</h2>
+          <p class="page-subtitle" style="margin-bottom:12px">Jadwal berulang otomatis setiap hari sesuai pengaturan. Bisa tambah, ubah jam, aktif/nonaktifkan, atau hapus kapan saja.</p>
+          <div class="next-feeding-banner" id="next-feeding-banner-admin" hidden></div>
+          <form id="feeding-schedule-form" autocomplete="off">
+            <input id="feeding-id" name="jadwal_id" type="hidden">
+            <div class="form-grid">
+              <div class="field"><label for="feeding-time">Jam (WIB)</label><input id="feeding-time" name="jam" type="time" required></div>
+              <div class="field"><label for="feeding-label">Nama jadwal</label><input id="feeding-label" name="label" maxlength="80" placeholder="Contoh: Pakan Pagi" required></div>
+              <div class="field"><label for="feeding-unit">Unit</label><select id="feeding-unit" name="unit"><option value="LELE">Lele</option><option value="MAGGOT">Maggot</option><option value="UMUM">Umum</option></select></div>
+              <div class="field" data-feeding-pond><label for="feeding-pond">Kolam (opsional)</label><select id="feeding-pond" name="kolam_id"><option value="">Semua kolam</option></select></div>
+              <div class="field"><label for="feeding-type">Jenis pakan (opsional)</label><input id="feeding-type" name="jenis_pakan" maxlength="80" placeholder="Contoh: Pelet / Maggot segar"></div>
+              <div class="field"><label for="feeding-dose">Takaran / dosis (opsional)</label><input id="feeding-dose" name="dosis" maxlength="60" placeholder="Contoh: 2 kg"></div>
+              <div class="field full">
+                <label>Hari aktif</label>
+                <div class="day-chips" id="feeding-days">
+                  <label class="day-chip"><input type="checkbox" name="hari" value="1" checked><span>Sen</span></label>
+                  <label class="day-chip"><input type="checkbox" name="hari" value="2" checked><span>Sel</span></label>
+                  <label class="day-chip"><input type="checkbox" name="hari" value="3" checked><span>Rab</span></label>
+                  <label class="day-chip"><input type="checkbox" name="hari" value="4" checked><span>Kam</span></label>
+                  <label class="day-chip"><input type="checkbox" name="hari" value="5" checked><span>Jum</span></label>
+                  <label class="day-chip"><input type="checkbox" name="hari" value="6" checked><span>Sab</span></label>
+                  <label class="day-chip"><input type="checkbox" name="hari" value="7" checked><span>Min</span></label>
+                </div>
+                <div class="actions" style="margin-top:6px">
+                  <button class="btn btn-small btn-ghost" type="button" data-days-preset="all">Setiap hari</button>
+                  <button class="btn btn-small btn-ghost" type="button" data-days-preset="weekday">Sen–Jum</button>
+                  <button class="btn btn-small btn-ghost" type="button" data-days-preset="weekend">Sab–Min</button>
+                </div>
+              </div>
+              <div class="field full"><label for="feeding-message">Pesan pengingat (opsional)</label><textarea id="feeding-message" name="pesan" maxlength="300" placeholder="Contoh: Jangan lupa cek warna air dan catat jumlah pakan di aplikasi."></textarea></div>
+              <div class="field full"><label class="checkline"><input id="feeding-active" name="aktif" type="checkbox" checked><span>Jadwal aktif (tampil &amp; memicu pengingat)</span></label></div>
+            </div>
+            <div class="actions"><button class="btn" id="feeding-form-submit" type="submit">Tambah jadwal</button><button class="btn btn-outline" id="cancel-feeding-edit" type="button" hidden>Batal</button></div>
+          </form>
+          <h3 style="margin-top:18px">Daftar jadwal tetap</h3>
+          <div class="list" id="feeding-schedule-list"><div class="empty">Memuat jadwal pakan…</div></div>
+        </article>
         <article class="card">
           <h2>Pengaturan & jadwal notifikasi</h2>
           <form id="settings-form" data-api-form data-action="update_settings">
